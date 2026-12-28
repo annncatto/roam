@@ -1,0 +1,27 @@
+[data-style='1'] #sky {
+  background: #e9e8e1;
+}
+[data-style='1'] #globe canvas {
+  filter: saturate(1.6) contrast(1.19) hue-rotate(-6deg);
+}
+[data-style='1'] #scene:before,
+[data-style='1'] #map:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: url(/grain.svg);
+  opacity: 0.38;
+  mix-blend-mode: multiply;
+}
+[data-style='1'] #map:after {
+  opacity: 0.18;
+  z-index: 240;
+}
+[data-style='1'] #map .leaflet-tile-pane {
+  filter: saturate(0.68) contrast(1.04) brightness(0.98);
+}
+[data-style='2'] :is(#globe canvas, #map .leaflet-tile-pane) {
+  filter: grayscale(1) contrast(1.15);
+}
