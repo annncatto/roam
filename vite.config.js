@@ -1,3 +1,4 @@
+import { borderFiles } from './scripts/border-files.mjs'
 import { readFileSync } from 'node:fs'
 import { cutEdge } from './scripts/ablation.mjs'
 import { defineConfig } from 'vite'
@@ -14,5 +15,6 @@ const featured = rows.slice(0, 180).map(([code, name, en, lat, lon, zoom]) => ({
   country: regions[code][0],
 }))
 export default defineConfig({
+  plugins: [borderFiles()],
   define: { __PAPER_EDGE__: JSON.stringify(cutEdge()), __FEATURED_CITIES__: JSON.stringify(featured) },
 })
