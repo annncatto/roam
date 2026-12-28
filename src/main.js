@@ -1,3 +1,4 @@
+import wordmark from './wordmark.svg?raw'
 import { themePicker } from './theme'
 import './style.css'
 import { initGlobe } from './globe'
@@ -6,6 +7,7 @@ import { $, icon, esc, dialog, modal, toast, btn } from './ui'
 for (const el of document.querySelectorAll('[data-icon]')) el.outerHTML = icon(el.dataset.icon)
 $('.about').insertAdjacentHTML('afterend', btn('theme', 'Layers', '地图样式', 'capsule style-picker'))
 $('.style-picker').onclick = themePicker
+$('.brand').innerHTML = wordmark
 const globe = initGlobe(selectCity, list, expandAtlas)
 const box = $('#destination'),
   input = $('input', box),
