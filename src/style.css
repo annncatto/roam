@@ -507,21 +507,23 @@ h2 {
 @media (min-width: 900px) and (min-aspect-ratio: 6/5) {
   #globe {
     --start: 5.4vw;
+    /* Lift the left column as a unit, keeping the original spacing on short screens. */
+    --home-axis: calc(50% - clamp(0px, 12dvh - 72px, 48px));
   }
   .brand {
-    top: calc(50% - 49px);
+    top: calc(var(--home-axis) - 49px);
     translate: 0 -100%;
     left: var(--start);
     width: clamp(146px, 16.33vw, 270px);
   }
   #destination {
-    top: calc(50% - 6px);
+    top: calc(var(--home-axis) - 6px);
     left: var(--start);
     translate: 0;
     width: min(22vw, 352px);
   }
   .home-actions {
-    top: calc(50% + 58px);
+    top: calc(var(--home-axis) + 58px);
     bottom: auto;
     left: var(--start);
     translate: 0;
