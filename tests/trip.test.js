@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { build, legs, count, advance } from '../src/itinerary.js'
+import { geoLength } from 'd3-geo'
+import { build, legs, count, advance, totals } from '../src/itinerary.js'
 import { getMetro, estimate } from '../src/transit.js'
 import { getPlaces } from '../src/places.js'
 import { loadCities, searchCities } from '../src/cities.js'
@@ -24,7 +25,7 @@ const basic = {
   hotels: [hotel, hotel],
 }
 test('Matching by Chinese name, pinyin and English', async () => {
-  for (const name of ['青岛', 'qingdao', '青岛市', 'Tsingtao'])
+  for (const name of ['青岛', 'qingdao', '青岛市', 'Tsingtao', 'qd'])
     assert.equal((await searchCities(name))[0], city)
   assert.ok(cities.length > 4000)
 })
@@ -68,4 +69,37 @@ test('Qingdao transit and per-leg mode overrides', async () => {
   const override = { ...square, mode: 'walk', from: station.id }
   assert.equal(legs([station, override], network)[0].mode, 'walk')
   assert.equal(estimate(station, square, 'metro').minutes, 0)
+})
+
+test('Leg distances follow the plotted path, including walking access and reversed routes', async () => {
+  const network = await getMetro(city)
+  const from = byId('aquarium_bio')
+  const to = byId('beach_one')
+  const walk = estimate(from, to, 'walk', network)
+  const reverse = estimate(to, from, 'walk', network)
+  const metro = estimate(station, byId('wusi'), 'metro', network)
+  const car = estimate(byId('beer_street'), byId('bridge'), 'car', network)
+  for (const { path, km } of [walk, reverse, metro, car]) {
+    const coordinates = path.map(([lat, lon]) => [lon, lat])
+    const expected = geoLength({ type: 'LineString', coordinates }) * 6371.0088
+    assert.ok(Math.abs(km - expected) < 1e-8)
+  }
+  assert.ok(Math.abs(walk.km - reverse.km) < 1e-8)
+})
+
+test('Estimates without geometry use mode-specific detours and sum before rounding', () => {
+  const a = { id: 'a', lat: 0, lon: 179.995 }
+  const b = { id: 'b', lat: 0, lon: -179.995 }
+  const direct = (6371.0088 * Math.PI) / 18000
+  const route = [a, { ...b, from: a.id, mode: 'walk' }, { ...a, from: b.id, mode: 'car' }, a]
+  const segments = legs(route)
+  assert.ok(Math.abs(segments[0].km - 1.24 * direct) < 1e-8)
+  assert.ok(Math.abs(segments[1].km - 1.35 * direct) < 1e-8)
+  assert.equal(segments[2].km, 0)
+  assert.equal(estimate(a, b, 'metro').km, 0)
+  assert.deepEqual(totals(segments), {
+    km: segments[0].km + segments[1].km,
+    minutes: segments[0].minutes + segments[1].minutes,
+  })
+  assert.deepEqual(totals([]), { km: 0, minutes: 0 })
 })

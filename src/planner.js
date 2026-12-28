@@ -2,10 +2,10 @@ import Sortable from 'sortablejs'
 import { createMap } from './city-map'
 import { getPlaces } from './places'
 import { getMetro } from './transit'
-import { initial, build, count, legs } from './itinerary'
+import { initial, build, count, legs, advance, short } from './itinerary'
 import { setupHTML } from './setup'
 import { bindCalendar } from './calendar'
-import { dayHTML, chooseMode, editStop, colors } from './day'
+import { dayHTML, editStop, routeColor } from './day'
 import { finder } from './finder'
 import { persist } from './storage'
 import { $, btn, esc, icon, modal, dialog, toast } from './ui'
@@ -26,7 +26,9 @@ export function openPlanner(city, trip, exit, showTrips) {
     body = $('#body'),
     chip = $('#openCard'),
     cancelPin = $('#cancelPin')
-  const map = createMap(city, mapPlace, mapClick)
+  const map = createMap(city, mapPlace, mapClick, () => {
+    if (planning && !folded && !searchKey && !picking) setFolded(true)
+  })
   let stage = trip ? -1 : 0,
     draft = trip ? structuredClone(trip) : initial(),
     planning = !!trip
@@ -41,23 +43,31 @@ export function openPlanner(city, trip, exit, showTrips) {
     drag,
     segments = [],
     pending = []
-  let lineIndex = -1
+  let tracing = false
+  let lineIndex = -1,
+    activeLeg = -1
   const lineBar = $('#lines')
   function displayLines() {
     lineBar.hidden = !rail || !network?.lines.length
     if (lineBar.hidden) return
-    lineBar.innerHTML = network.lines
-      .map(
-        (l, i) =>
-          `<button data-act="line-${i}" style="--line-color:${/^#[a-f0-9]{6}$/i.test(l.color) ? l.color : '#243651'}" aria-pressed="${i === lineIndex}">${esc(l.name)}</button>`,
-      )
-      .join('')
+    const picker =
+      '<button class="line-picker" data-act="lines">' +
+      esc(network.lines[lineIndex]?.name || '全部线路') +
+      icon('ChevronDown', 14) +
+      '</button>'
+    lineBar.innerHTML =
+      picker +
+      network.lines
+        .map(
+          (l, i) =>
+            `<button data-act="line-${i}" style="--line-color:${/^#[a-f0-9]{6}$/i.test(l.color) ? l.color : '#243651'}" aria-pressed="${i === lineIndex}">${esc(l.name)}</button>`,
+        )
+        .join('')
     if (lineIndex >= 0)
       $('[aria-pressed=true]', lineBar)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   const day = () => trip?.day || 0
   const route = () => (planning ? trip.days[day()] : [])
-  const color = () => colors[day() % colors.length]
   const hotelIndex = (k) => Number(k.slice(5))
   function updateMap() {
     const preview = planning
@@ -72,21 +82,43 @@ export function openPlanner(city, trip, exit, showTrips) {
             .map((s) => ({ ...s, lines: [selected.id] })),
         }
       : network
-    map.show(places, preview, segments, color(), overlay, rail, folded)
+    const trace = tracing && planning && !searchKey
+    const explore = !planning || !!searchKey || !preview.length
+    root.classList.toggle('tracing', trace)
+    root.classList.toggle('pair', activeLeg >= 0)
+    map.show(
+      explore && !picking ? places : [],
+      preview,
+      segments,
+      routeColor,
+      overlay,
+      rail,
+      activeLeg,
+      trace,
+    )
+  }
+  function setFolded(value) {
+    folded = value
+    map.setFolded(value)
+    card.hidden = folded
+    chip.hidden = !folded || !!picking
+    cancelPin.hidden = !picking
+    card.style.setProperty('--day', routeColor)
+    chip.innerHTML =
+      (planning
+        ? `<b>D${String(day() + 1).padStart(2, '0')}</b><time>${short(advance(trip.start, day()))}</time>${icon('Route', 16)}${route().length} 站`
+        : icon('CalendarDays', 16) + '行程设置') + icon('ChevronDown', 16)
+    chip.setAttribute(
+      'aria-label',
+      planning ? `展开行程，第${day() + 1}天，${route().length}站` : '展开行程设置',
+    )
   }
   function render() {
     cleanup?.()
     cleanup = null
     drag?.destroy()
     drag = null
-    card.hidden = folded
-    chip.hidden = !folded || !!picking
-    cancelPin.hidden = !picking
-    card.style.setProperty('--day', color())
-    chip.innerHTML =
-      icon(planning ? 'Route' : 'CalendarDays') +
-      (planning ? 'D' + (day() + 1) + ' · ' + route().length + ' 站' : '行程设置') +
-      icon('ChevronDown', 16)
+    setFolded(folded)
     segments = legs(route(), network)
     updateMap()
     if (folded) return
@@ -114,11 +146,12 @@ export function openPlanner(city, trip, exit, showTrips) {
       body.innerHTML = setupHTML(draft, stage, !!trip)
       if (stage === 0) bindCalendar(body, draft, render)
     } else {
-      body.innerHTML = dayHTML(trip, route(), segments)
+      body.innerHTML = dayHTML(trip, route(), segments, activeLeg, network, tracing)
       const days = $('.days', body),
         active = $('.active', days)
       days.scrollLeft = active.offsetLeft - days.offsetLeft - (days.clientWidth - active.offsetWidth) / 2
       const stops = $('.stops', body)
+      if (!stops) return
       stops.scrollTop = scroll
       drag = new Sortable(stops, {
         handle: '.drag',
@@ -135,21 +168,25 @@ export function openPlanner(city, trip, exit, showTrips) {
   }
   function move(from, to) {
     if (from === to) return
+    activeLeg = -1
     const path = route()
     path.splice(to, 0, path.splice(from, 1)[0])
     save()
   }
   function remove(i) {
+    activeLeg = -1
     const path = route(),
       [removed] = path.splice(i, 1)
     save(true)
     toast('已移除 ' + removed.name, () => {
       if (dead || !trip.days.includes(path)) return
+      activeLeg = -1
       path.splice(i, 0, removed)
       save(true)
     })
   }
   function note(i) {
+    clearLeg()
     const p = route()[i]
     map.focus(p)
     editStop(
@@ -169,6 +206,7 @@ export function openPlanner(city, trip, exit, showTrips) {
   }
   function choose(p) {
     const key = searchKey
+    activeLeg = -1
     searchKey = null
     picking = null
     folded = false
@@ -291,6 +329,51 @@ export function openPlanner(city, trip, exit, showTrips) {
     displayLines()
     updateMap()
   }
+  function clearLeg() {
+    if (activeLeg < 0) return
+    activeLeg = -1
+    render()
+  }
+  function exitLeg() {
+    if (activeLeg < 0) return
+    const index = activeLeg + 1
+    clearLeg()
+    map.fit()
+    if (!folded) $('[data-act="leg-' + index + '"]', body)?.focus({ preventScroll: true })
+  }
+  function showLeg(index, mode) {
+    activeLeg = index
+    map.focus(null)
+    if (mode) {
+      route()[index + 1].mode = mode
+      route()[index + 1].from = route()[index].id
+      persist(trip)
+    }
+    render()
+    const group = $('.mode-choices', body)
+    group.scrollIntoView({ block: 'nearest' })
+    const target = mode
+      ? $('[data-mode="' + mode + '"]', group)
+      : $('[data-act="leg-' + (index + 1) + '"]', body)
+    target.focus({ preventScroll: true })
+    map.fitLeg()
+  }
+  function onKey(e) {
+    if (e.key === 'Escape' && !modal.open && activeLeg >= 0) exitLeg()
+  }
+  document.addEventListener('keydown', onKey)
+  function previewStop(event) {
+    if (activeLeg >= 0 || event.pointerType === 'touch') return
+    const row = event.target.closest('.stop-line')
+    if (!row) return
+    const marker = root.querySelector('[data-stops~="' + row.dataset.stop + '"]')
+    if (!marker) return
+    const on = event.type === 'pointerover' || event.type === 'focusin'
+    marker.classList.toggle('linked', on)
+    row.classList.toggle('linked', on)
+  }
+  const previewEvents = ['pointerover', 'pointerout', 'focusin', 'focusout']
+  previewEvents.forEach((type) => card.addEventListener(type, previewStop))
   root.onclick = (e) => {
     const b = e.target.closest('button[data-act]')
     if (!b) return
@@ -307,7 +390,28 @@ export function openPlanner(city, trip, exit, showTrips) {
         themePicker()
         break
       case 'metro':
+        clearLeg()
         toggleRail()
+        break
+      case 'lines':
+        dialog(
+          '地铁线路',
+          [null, ...network.lines]
+            .map(
+              (line, index) =>
+                `<button class="choice" data-rail="${index - 1}"><span>${esc(line?.name || '全部线路')}</span>${lineIndex === index - 1 ? icon('Check') : ''}</button>`,
+            )
+            .join(''),
+        )
+        modal.querySelectorAll('[data-rail]').forEach(
+          (option) =>
+            (option.onclick = () => {
+              lineIndex = Number(option.dataset.rail)
+              modal.close()
+              displayLines()
+              updateMap()
+            }),
+        )
         break
       case 'line':
         lineIndex = lineIndex === i ? -1 : i
@@ -315,9 +419,11 @@ export function openPlanner(city, trip, exit, showTrips) {
         updateMap()
         break
       case 'fit':
+        clearLeg()
         map.fit()
         break
       case 'overview':
+        clearLeg()
         map.focus(null)
         map.overview()
         break
@@ -328,10 +434,17 @@ export function openPlanner(city, trip, exit, showTrips) {
         map.zoom(-1)
         break
       case 'fold':
-        folded = !folded
-        render()
-        if (planning) map.fit()
-        else map.overview()
+        if (folded) {
+          if (searchKey && cleanup) setFolded(false)
+          else {
+            folded = false
+            render()
+          }
+          $('.fold', card).focus({ preventScroll: true })
+        } else {
+          setFolded(true)
+          chip.focus({ preventScroll: true })
+        }
         break
       case 'cancel':
         if (k === 'pin') {
@@ -358,7 +471,17 @@ export function openPlanner(city, trip, exit, showTrips) {
         stage = i
         render()
         break
+      case 'view':
+        tracing = !tracing
+        activeLeg = -1
+        if (tracing && rail) toggleRail()
+        map.focus(null)
+        render()
+        map.fit()
+        break
       case 'edit':
+        tracing = false
+        activeLeg = -1
         planning = false
         stage = 0
         draft = structuredClone(trip)
@@ -366,6 +489,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'find':
+        activeLeg = -1
         searchKey = k
         render()
         break
@@ -379,10 +503,11 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'day':
+        activeLeg = -1
         trip.day = i
         map.focus(null)
         save(true)
-        $('.stops', body).scrollTop = 0
+        if (!tracing) $('.stops', body).scrollTop = 0
         break
       case 'note':
         note(i)
@@ -392,11 +517,11 @@ export function openPlanner(city, trip, exit, showTrips) {
         save()
         break
       case 'leg':
-        chooseMode(route()[i - 1], route()[i], segments[i - 1].mode, network, (mode) => {
-          route()[i].mode = mode
-          route()[i].from = route()[i - 1].id
-          save()
-        })
+        if (activeLeg === i - 1) exitLeg()
+        else showLeg(i - 1)
+        break
+      case 'mode':
+        showLeg(activeLeg, k)
         break
     }
   }
@@ -423,11 +548,14 @@ export function openPlanner(city, trip, exit, showTrips) {
   })
   return () => {
     dead = true
+    document.removeEventListener('keydown', onKey)
     $('#toast').hidden = true
     cleanup?.()
     drag?.destroy()
     map.remove()
     root.onclick = null
+    previewEvents.forEach((type) => card.removeEventListener(type, previewStop))
+    root.classList.remove('tracing', 'pair')
     root.replaceChildren()
   }
 }

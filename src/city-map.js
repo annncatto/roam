@@ -6,7 +6,7 @@ export const symbol = (p) =>
   p.kind === 'station' ? 'TrainFront' : p.kind === 'hotel' ? 'BedDouble' : 'MapPin'
 const ll = (p) => [p.lat, p.lon]
 const phone = () => innerWidth <= 700
-export function createMap(city, onPlace, onBlank) {
+export function createMap(city, onPlace, onBlank, onDrag) {
   const map = L.map('map', {
     zoomAnimation: false,
     zoomControl: false,
@@ -24,7 +24,9 @@ export function createMap(city, onPlace, onBlank) {
     metroVisible = false,
     color,
     focus,
-    folded = false
+    folded = false,
+    tracing = false,
+    activeLeg = -1
   const routes = L.layerGroup().addTo(map),
     dots = L.layerGroup().addTo(map),
     metro = L.layerGroup().addTo(map)
@@ -39,10 +41,18 @@ export function createMap(city, onPlace, onBlank) {
     center(ll(city), city.zoom || 12, animate)
   }
   overview(false)
-  basemap(map)
-  function fit() {
+  const streets = basemap(map, () => {
+    if (tracing || activeLeg >= 0) paintRoute()
+  })
+  function fit(index = -1) {
     if (!route.length) return overview()
-    const bounds = L.latLngBounds(route.map(ll))
+    const points =
+      index < 0
+        ? tracing
+          ? [...route.map(ll), ...legs.flatMap((leg) => leg.path || [])]
+          : route.map(ll)
+        : legs[index].path || [ll(route[index]), ll(route[index + 1])]
+    const bounds = L.latLngBounds(points)
     const [x, y] = offset()
     const bottom =
       phone() && !folded
@@ -59,7 +69,9 @@ export function createMap(city, onPlace, onBlank) {
     metro.clearLayers()
     if (!network || !metroVisible) return
     const zoom = map.getZoom()
+    const used = legs[activeLeg]?.label?.split(' → ') || []
     for (const line of network.lines) {
+      if (activeLeg >= 0 && !used.includes(line.name)) continue
       L.polyline(line.paths, {
         weight: zoom >= 13 ? 2.8 : 2,
         color: line.color,
@@ -73,6 +85,11 @@ export function createMap(city, onPlace, onBlank) {
     const bounds = map.getBounds().pad(0.2)
     for (const p of network.stations) {
       if (!bounds.contains(ll(p))) continue
+      if (
+        activeLeg >= 0 &&
+        !network.lines.some((line) => used.includes(line.name) && p.lines.includes(line.id))
+      )
+        continue
       const marker = L.circleMarker(ll(p), {
         radius: zoom >= 13 ? 4 : 2.4,
         color: network.lines.find((l) => l.id === p.lines[0])?.color || '#32485c',
@@ -111,16 +128,18 @@ export function createMap(city, onPlace, onBlank) {
   }
   function paintPoints() {
     dots.clearLayers()
+    if (tracing) return
     const screen = (p) => map.latLngToContainerPoint(ll(p))
     const taken = [],
       occupied = []
+    const priority = activeLeg < 0 ? route : route.slice(activeLeg, activeLeg + 2)
     const reserve = (p) => {
       const { x, y } = screen(p),
         r = Math.min(86, p.name.length * 6 + 14)
       if (taken.some(([a, b, c]) => Math.abs(y - b) < 47 && Math.abs(x - a) < r + c)) return false
-      // Leave room for every numbered stop, including those painted later.
+      // Muted stops never displace the labels of a focused pair.
       if (
-        route.some((stop) => {
+        priority.some((stop) => {
           const pt = screen(stop)
           return Math.abs(pt.x - x) < r + 13 && Math.abs(pt.y - y + 27) < 23
         })
@@ -133,28 +152,38 @@ export function createMap(city, onPlace, onBlank) {
     route.forEach((p, i) => {
       const key = p.lat + ',' + p.lon
       if (plan.has(key)) {
-        plan.get(key).nums.push(i + 1)
+        const entry = plan.get(key)
+        if (i === activeLeg || i === activeLeg + 1) {
+          entry.p = p
+          entry.i = i
+        }
+        entry.nums.push(i + 1)
         return
       }
       plan.set(key, { p, nums: [i + 1], i })
     })
     for (const { p, nums, i } of plan.values()) {
+      const name = p.kind === 'hotel' && p.name.length > 9 ? '住宿' : p.name
+      if (activeLeg >= 0 && !nums.some((n) => n === activeLeg + 1 || n === activeLeg + 2)) continue
       occupied.push(screen(p))
       marker(
         p,
-        `<div class="map-anchor" style="--day:${color}"><b>${p.visited ? icon('Check', 17) : nums.join('·')}</b>${reserve(p) ? '<strong>' + esc(p.name) + '</strong>' : ''}</div>`,
-        'planned',
+        `<div class="map-anchor" data-stops="${nums.map((n) => n - 1).join(' ')}" style="--day:${color}"><b>${p.visited ? icon('Check', 17) : nums.join('·')}</b>${(taken.length < (phone() ? 3 : 5) || map.getZoom() >= 15) && reserve(p) ? '<strong>' + esc(name) + '</strong>' : ''}</div>`,
+        (i === activeLeg + 1 && activeLeg >= 0) || focus === p ? 'planned focused' : 'planned',
         2200,
         () => onPlace(p, i),
       )
     }
-    for (const p of focus ? [focus, ...places] : places) {
+    if (activeLeg >= 0) return
+    const candidates = places.filter((p) => p.kind === 'spot').slice(0, 24)
+    for (const p of focus ? [focus, ...candidates] : candidates) {
       if ((p.kind !== 'spot' && p !== focus) || plan.has(p.lat + ',' + p.lon)) continue
       const pos = screen(p),
         busy = occupied.some((pt) => pt.distanceTo(pos) < (p === focus ? 2 : 25))
       if (busy || !map.getBounds().pad(0.25).contains(ll(p))) continue
       occupied.push(pos)
-      const label = p === focus || ((!route.length || map.getZoom() >= 14) && reserve(p))
+      const label =
+        p === focus || ((taken.length < (phone() ? 5 : 9) || map.getZoom() >= 14) && reserve(p))
       marker(
         p,
         `<div class="map-anchor"><b></b>${label ? '<strong>' + esc(p.name) + '</strong>' : ''}</div>`,
@@ -166,18 +195,30 @@ export function createMap(city, onPlace, onBlank) {
   }
   function paintRoute() {
     routes.clearLayers()
-    legs.forEach((leg, i) => {
-      const path = leg.path || [ll(route[i]), ll(route[i + 1])]
-      L.polyline(path, { color: 'white', opacity: 0.95, weight: 5.5, interactive: false }).addTo(routes)
+    function draw(leg, i) {
+      const detailed = tracing || activeLeg === i
+      const geometry = detailed ? leg.path || streets(route[i], route[i + 1], leg.mode) : null
+      const path = geometry || [ll(route[i]), ll(route[i + 1])]
+      const weight = detailed ? 3 : 1.5
       L.polyline(path, {
-        color,
-        opacity: 1,
-        weight: 3.1,
-        dashArray: leg.path ? null : '6 5',
+        color: 'white',
+        opacity: 0.95,
+        weight: weight + 2.4,
         interactive: false,
       }).addTo(routes)
-    })
+      L.polyline(path, {
+        color,
+        opacity: detailed ? 1 : 0.52,
+        weight,
+        dashArray: geometry ? null : detailed ? '6 5' : '2 5',
+        interactive: false,
+      }).addTo(routes)
+    }
+    if (activeLeg >= 0 && legs[activeLeg]) draw(legs[activeLeg], activeLeg)
+    else legs.forEach(draw)
   }
+  // Leaflet emits dragstart only on an actual drag, unlike movestart on fitBounds/setView.
+  map.on('dragstart', onDrag)
   map.on('moveend', () => {
     paintMetro()
     paintRoute()
@@ -185,14 +226,18 @@ export function createMap(city, onPlace, onBlank) {
   })
   map.on('click', (e) => onBlank(e.latlng))
   return {
-    show(points, path, segments, tint, rail, visible, collapsed) {
+    setFolded(value) {
+      folded = value
+    },
+    show(points, path, segments, tint, rail, visible, selectedLeg, trace) {
+      tracing = trace
       places = points
       route = path
       legs = segments
       color = tint
       network = rail
       metroVisible = visible
-      folded = collapsed
+      activeLeg = selectedLeg ?? -1
       paintMetro()
       paintRoute()
       paintPoints()
@@ -203,6 +248,7 @@ export function createMap(city, onPlace, onBlank) {
       if (p) center(ll(p), Math.max(map.getZoom(), 14.5))
     },
     fit,
+    fitLeg: () => fit(activeLeg),
     overview,
     zoom: (d) => map.setZoom(map.getZoom() + d),
     remove() {

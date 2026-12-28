@@ -79,3 +79,14 @@ export function legs(route, network) {
     )
   })
 }
+
+// Add unrounded distances so that changing the display precision never changes a trip total.
+export function totals(segments) {
+  let km = 0,
+    minutes = 0
+  for (const segment of segments) {
+    km += segment.km
+    minutes += segment.minutes
+  }
+  return { km, minutes }
+}

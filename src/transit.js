@@ -1,16 +1,23 @@
 // Station order follows OSM route memberships. Lines outside Qingdao are schematic.
 const palette = ['#cf3157', '#008c80', '#4f69dc', '#e98d24', '#9c4dd5', '#0098cf', '#619a23']
 const cell = (point) => [point.lat, point.lon]
-// Local equirectangular approximation, wrapping the antimeridian.
-const km = (a, b) => {
-  const lonDistance = Math.abs(a.lon - b.lon)
-  return (
-    111.2 *
-    Math.hypot(
-      a.lat - b.lat,
-      Math.min(lonDistance, 360 - lonDistance) * Math.cos(((a.lat + b.lat) * Math.PI) / 360),
-    )
-  )
+const rad = Math.PI / 180
+function greatCircleKm(lat1, lon1, lat2, lon2) {
+  const h =
+    Math.sin(((lat2 - lat1) * rad) / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2
+  return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+const km = (a, b) => greatCircleKm(a.lat, a.lon, b.lat, b.lon)
+
+function pathKm(path) {
+  let total = 0
+  for (let i = 1; i < path.length; i++) {
+    const [lat1, lon1] = path[i - 1],
+      [lat2, lon2] = path[i]
+    total += greatCircleKm(lat1, lon1, lat2, lon2)
+  }
+  return total
 }
 const minutes = (t) => (t < 10 ? Math.max(1, Math.round(t)) : Math.round(t / 5) * 5)
 
@@ -114,15 +121,7 @@ function network({ stops, lines, roads }) {
         if (i > 0) {
           const from = seq[i - 1]
           const path = track?.slice(previous, end + 1)
-          let distance = km(stations[from], station)
-          if (path?.length > 1) {
-            distance = 0
-            for (let j = 1; j < path.length; j++) {
-              const [lat, lon] = path[j],
-                [a, b] = path[j - 1]
-              distance += km({ lat, lon }, { lat: a, lon: b })
-            }
-          }
+          const distance = path?.length > 1 ? pathKm(path) : km(stations[from], station)
           // Average moving speed plus a stop allowance, in minutes.
           const time = distance * 1.45 + 0.65
           graph[from].push({ to: s, id, name, time, path })
@@ -214,7 +213,10 @@ async function load(city, file) {
 }
 
 export async function getMetro(city) {
-  const file = snapshots.find(([, lat, lon]) => km({ lat, lon }, city) < 16)?.[0]
+  const file = snapshots
+    .map(([id, lat, lon]) => ({ id, distance: km({ lat, lon }, city) }))
+    .filter((s) => s.distance < 16)
+    .sort((a, b) => a.distance - b.distance)[0]?.id
   const key = file || [city.lat, city.lon].join(',')
   if (!cache.has(key)) {
     cache.set(
@@ -282,29 +284,26 @@ function ride(a, b, metro, graph) {
     else path.push(cell(stations[i]))
   }
   path.push(cell(b))
-  return { minutes: minutes(total), label: lineNames.join(' → '), path }
+  return { km: pathKm(path), minutes: minutes(total), label: lineNames.join(' → '), path }
 }
 
 export function estimate(a, b, mode, metro) {
   const direct = km(a, b)
-  if (direct < 0.01) return { minutes: 0, label: '', path: null }
+  if (direct < 0.01) return { km: 0, minutes: 0, label: '', path: null }
   const { graph, roads } = networks.get(metro) || {}
   if (mode === 'metro') {
-    return (graph && ride(a, b, metro, graph)) || { minutes: 0, label: '暂无线路', path: null }
+    return (graph && ride(a, b, metro, graph)) || { km: 0, minutes: 0, label: '暂无线路', path: null }
   }
   // Walking paths are reusable in both directions. Driving paths may use one-way streets.
-  // The brewery museum and beer street use adjacent public access points.
-  const roadId = (p) => (p.id === 'beer' ? 'beer_street' : p.id)
-  const road = roads?.[[mode, roadId(a), roadId(b)].join(',')]
-  const reverse = mode === 'walk' && !road && roads?.[[mode, roadId(b), roadId(a)].join(',')]
+  const road = roads?.[[mode, a.id, b.id].join(',')]
+  const reverse = mode === 'walk' && !road && roads?.[[mode, b.id, a.id].join(',')]
   const [distance, duration, geometry] = road || reverse || []
   const path = geometry ? [cell(a), ...(reverse ? geometry.slice().reverse() : geometry), cell(b)] : null
+  // Without a route, use the same detour factor for travel time and distance.
+  const modeledKm = distance || direct * (mode === 'walk' ? 1.24 : 1.35)
   // Estimate central-city driving at 26 km/h, longer stretches at 52 km/h.
-  const driveDistance = distance || direct * 1.35
-  const driveTime = ((Math.min(driveDistance, 12) + driveDistance) * 60) / 52
+  const driveTime = ((Math.min(modeledKm, 12) + modeledKm) * 60) / 52
   const time =
-    mode === 'walk'
-      ? duration || ((distance || direct * 1.24) * 60) / 4.6
-      : 5 + (duration ? duration * 1.25 : driveTime)
-  return { minutes: minutes(time), label: '', path }
+    mode === 'walk' ? duration || (modeledKm * 60) / 4.6 : 5 + (duration ? duration * 1.25 : driveTime)
+  return { km: path ? pathKm(path) : modeledKm, minutes: minutes(time), label: '', path }
 }

@@ -6,15 +6,19 @@ import { toast } from './ui'
 let source
 const credits =
   '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'
-const greens = {
-  wood: '#b8d4c2',
-  grass: '#d0e5d5',
-  forest: '#b8d4c2',
-  park: '#d0e5d5',
-  garden: '#d0e5d5',
-  farmland: '#dbe4dc',
-  cemetery: '#d7e6c5',
-  sand: '#eae5d7',
+const land = {
+  residential: '#efefee',
+  school: '#eeedf3',
+  industrial: '#e8e9ee',
+  hospital: '#f1edf2',
+  wood: '#d9d8e6',
+  grass: '#e4e3ed',
+  forest: '#d9d8e6',
+  park: '#e4e3ed',
+  garden: '#e4e3ed',
+  farmland: '#e9e9ef',
+  cemetery: '#e0e0eb',
+  sand: '#eeeef1',
 }
 const streets = {
   motorway: 4,
@@ -31,7 +35,7 @@ const streets = {
 function render(canvas, tile, z) {
   const ctx = canvas.getContext('2d')
   ctx.scale(canvas.width / 512, canvas.width / 512)
-  ctx.fillStyle = '#f5f6f3'
+  ctx.fillStyle = '#f8f7f3'
   ctx.fillRect(0, 0, 512, 512)
   ctx.lineJoin = ctx.lineCap = 'round'
   const labels = (canvas.names = [])
@@ -59,40 +63,52 @@ function render(canvas, tile, z) {
       ctx.fill('evenodd')
     }
   }
-  for (const layer of ['landuse', 'landcover'])
-    each(layer, (f, p, s) =>
-      draw(
-        f,
-        s,
-        greens[p.class] ||
-          { residential: '#edf0ed', industrial: '#e6eae8', hospital: '#f1eae9', school: '#efede6' }[
-            p.class
-          ],
-      ),
-    )
-  each('waterway', (f, p, s) => draw(f, s, '#a3c5ce', 1.8))
-  each('water', (f, p, s) => draw(f, s, '#afcdd5'))
-  if (z >= 15) each('building', (f, p, s) => draw(f, s, '#e1e5e2'))
+  for (const layer of ['landuse', 'landcover']) each(layer, (f, p, s) => draw(f, s, land[p.class]))
+  each('waterway', (f, p, s) => draw(f, s, '#c2cfeb', 1.8))
+  each('water', (f, p, s) => {
+    draw(f, s, '#cdd8ef')
+    // Ocean polygons extend into a tile buffer, leaving no frame around the tile.
+    if (p.class === 'ocean') {
+      ctx.strokeStyle = '#545968'
+      ctx.lineWidth = z >= 15 ? 0.45 : 0.75
+      ctx.stroke()
+    }
+  })
+  if (z >= 15)
+    each('building', (f, p, scale) => {
+      // Offset the roof slightly to suggest height while keeping its footprint legible.
+      const lift = Math.min(2, 0.55 + (Number(p.render_height) || 0) / 28)
+      const roof = new Path2D()
+      for (const ring of f.loadGeometry()) {
+        ring.forEach(({ x, y }, i) =>
+          i ? roof.lineTo(x * scale, y * scale) : roof.moveTo(x * scale, y * scale),
+        )
+        roof.closePath()
+      }
+      ctx.fillStyle = '#c1c4ce'
+      ctx.fill(roof, 'evenodd')
+      ctx.save()
+      ctx.translate(-lift * 0.45, -lift)
+      ctx.fillStyle = '#ededf1'
+      ctx.fill(roof, 'evenodd')
+      ctx.lineWidth = 0.45
+      ctx.strokeStyle = '#abafb9'
+      ctx.stroke(roof)
+      ctx.restore()
+    })
+  // Show the street hierarchy progressively, keeping the overview clear for trip paths.
   const roads = []
+  const minWidth = z <= 11 ? 3 : z <= 12 ? 2.4 : z <= 13 ? 1.8 : z <= 14 ? 1.25 : 0
+  const widthScale = Math.max(0.45, Math.min(3, 0.74 * 2 ** ((z - 12) / 2)))
   each('transportation', (f, p, s) => {
-    if (!streets[p.class] || p.subclass === 'subway' || (z < 13 && streets[p.class] < 1.1)) return
-    roads.push([f, p, s, streets[p.class] * Math.max(0.56, Math.min(4, 2 ** ((z - 12) / 2)))])
+    const width = streets[p.class]
+    if (!width || p.subclass === 'subway' || width < minWidth) return
+    roads.push([f, p, s, width * widthScale])
   })
   roads.sort((a, b) => a[3] - b[3])
-  for (const [f, p, s, w] of roads) if (w > 1.6) draw(f, s, '#d3d9d7', w + 1.4)
+  for (const [f, , s, w] of roads) if (w > 1.4) draw(f, s, '#dcdfe7', w + 1)
   for (const [f, p, s, w] of roads)
-    draw(
-      f,
-      s,
-      p.class === 'rail'
-        ? '#c4bdb9'
-        : p.brunnel === 'tunnel'
-          ? '#e1ded6'
-          : streets[p.class] >= 3
-            ? '#fdfdf9'
-            : '#fff',
-      w,
-    )
+    draw(f, s, p.class === 'rail' ? '#c6c8d3' : p.brunnel === 'tunnel' ? '#e1e3eb' : '#fff', w)
   for (const k of ['place', 'water_name', 'transportation_name', 'poi'])
     each(k, (f, p, s) => {
       const name = p['name:zh-Hans'] || p['name:zh'] || p.name
@@ -107,8 +123,10 @@ function render(canvas, tile, z) {
       const road = k === 'transportation_name',
         minor = k === 'poi',
         water = k === 'water_name'
-      if (road && (z < 12 || streets[p.class] < (z < 15 ? 2 : 1.25))) return
-      if (minor && (z < 14 || p.rank > z - 8)) return
+      if (road && (z < 13 || !(streets[p.class] >= (z < 15 ? 3 : 1.8)))) return
+      if (minor && (z < 16 || p.rank > 5)) return
+      if (k === 'place' && z < 15 && (name.endsWith('街道') || p.class === 'neighbourhood')) return
+      if (water && z < 13 && name.length <= 3) return
       const line = f.loadGeometry()[0]
       if (!line?.length) return
       const m = Math.floor(line.length / 2),
@@ -128,12 +146,12 @@ function render(canvas, tile, z) {
         name,
         angle,
         weight: minor ? 1 : road ? 2 : water ? 4 : 3,
-        color: minor ? '#78847b' : road ? '#8c8379' : water ? '#54818f' : '#738481',
+        color: minor ? '#858792' : road ? '#868996' : water ? '#7586a6' : '#808391',
       })
     })
 }
 function labels(map) {
-  const layer = L.DomUtil.create('canvas', 'leaflet-zoom-hide', map.getPane('overlayPane'))
+  const layer = L.DomUtil.create('canvas', 'leaflet-zoom-hide place-labels', map.getPane('overlayPane'))
   layer.style.cssText = 'position:absolute;pointer-events:none;z-index:0'
   let pending = 0
   function redraw(tiles) {
@@ -167,11 +185,11 @@ function labels(map) {
       ctx.lineJoin = 'round'
       for (const { x, y, name, weight, color, angle } of names.sort((a, b) => b.weight - a.weight)) {
         if (seen.has(name) || x < 0 || x > w || y < 0 || y > h) continue
-        const size = weight >= 3 ? 14 : 11
+        const size = weight >= 3 ? 12 : 11
         ctx.font = (weight >= 3 ? 500 : 400) + ' ' + size + 'px sans-serif'
         const sw = ctx.measureText(name).width / 2
-        const dx = Math.abs(Math.cos(angle) * sw) + 15,
-          dy = Math.abs(Math.sin(angle) * sw) + 15
+        const dx = Math.abs(Math.cos(angle) * sw) + 29,
+          dy = Math.abs(Math.sin(angle) * sw) + 23
         if (taken.some(([a, b, c, d]) => Math.abs(x - a) < dx + c && Math.abs(y - b) < dy + d)) continue
         seen.add(name)
         taken.push([x, y, dx, dy])
@@ -195,41 +213,27 @@ function labels(map) {
     },
   }
 }
-// A city-scale coastal overview stays beneath the online street tiles.
-// Fetch it only when Qingdao is in view, including during a network outage.
-function coastalOverview(map) {
-  const tile = (x, y) => map.unproject([x * 512, y * 512], 11)
-  const overview = L.gridLayer({
-    tileSize: 512,
-    minZoom: 9,
-    maxZoom: 16,
-    minNativeZoom: 11,
-    maxNativeZoom: 11,
-    keepBuffer: 0,
-    bounds: L.latLngBounds(tile(853, 401), tile(856, 403)),
-    zIndex: 0,
-    noWrap: true,
-  })
-  overview.createTile = ({ x, y }, done) => {
-    const el = document.createElement('canvas')
-    el.width = el.height = 1024
-    if (x < 853 || x > 855 || y < 401 || y > 402) {
-      requestAnimationFrame(() => done(null, el))
-      return el
-    }
-    fetch('./qingdao/' + x + '-' + y + '.pbf')
-      .then((r) => r.arrayBuffer())
-      .then((bytes) => {
-        render(el, new VectorTile(new Pbf(new Uint8Array(bytes))), 11)
-        done(null, el)
-      })
-      .catch((error) => done(error, el))
-    return el
+// Spread the arrival burst over multiple frames while the globe is still animating.
+function tileQueue(map) {
+  const jobs = []
+  let frame = 0
+  function run() {
+    const end = performance.now() + (document.body.classList.contains('depart') ? 3 : 8)
+    do jobs.shift()()
+    while (jobs.length && performance.now() < end)
+    frame = jobs.length ? requestAnimationFrame(run) : 0
   }
-  overview.addTo(map)
+  map.once('unload', () => {
+    cancelAnimationFrame(frame)
+    jobs.length = 0
+  })
+  return (task) => {
+    jobs.push(task)
+    if (!frame) frame = requestAnimationFrame(run)
+  }
 }
-export function basemap(map) {
-  coastalOverview(map)
+export function basemap(map, refresh) {
+  const enqueue = tileQueue(map)
   let dead = false
   const names = labels(map)
   const fallback = () => {
@@ -239,13 +243,9 @@ export function basemap(map) {
     map.off('moveend', update)
     map.removeLayer(layer)
     names.remove()
-    if (map.getCenter().distanceTo([36.0663, 120.355]) < 40000) {
-      map.attributionControl.addAttribution(credits)
-      toast('街道图层暂不可用，已切换至青岛概览')
-      return
-    }
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      className: 'raster-fallback',
       attribution: credits.split(' · ').pop(),
     })
       .addTo(map)
@@ -260,7 +260,7 @@ export function basemap(map) {
     maxNativeZoom: 15,
     minZoom: 3,
     attribution: credits,
-    keepBuffer: 1,
+    keepBuffer: 0,
   })
   layer.createTile = (coords, done) => {
     const el = document.createElement('canvas')
@@ -278,12 +278,22 @@ export function basemap(map) {
       })
       .then((bytes) => {
         if (dead || controller.signal.aborted) return
-        render(el, new VectorTile(new Pbf(new Uint8Array(bytes))), coords.z)
-        done(null, el)
-        update()
+        const vector = new VectorTile(new Pbf(new Uint8Array(bytes)))
+        el.roads = { id: ++tileId, bytes, x: coords.x, y: coords.y, z: coords.z - 1 }
+        enqueue(() => {
+          if (dead || controller.signal.aborted) return
+          try {
+            render(el, vector, coords.z)
+            done(null, el)
+            update()
+          } catch {
+            fallback()
+          }
+        })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) fallback()
+      .catch((error) => {
+        if (controller.signal.aborted || dead) return
+        fallback()
       })
     return el
   }
@@ -297,4 +307,94 @@ export function basemap(map) {
     names.remove()
   })
   layer.addTo(map)
+  layer.on('load', refresh)
+  // One worker per open map. A redraw asks for all its legs synchronously,
+  // so send them together and only include bytes for newly visible tiles.
+  let worker,
+    tileId = 0,
+    generation = 0,
+    moving = false,
+    disabled = false
+  let visible = [],
+    sent = new Set(),
+    jobs = []
+  const paths = new Map()
+  const startMove = () => {
+    moving = true
+  }
+  const endMove = () => {
+    moving = false
+  }
+  map.on('movestart', startMove)
+  map.on('moveend', endMove)
+  function dispose() {
+    disabled = true
+    worker?.terminate()
+    map.off('movestart', startMove)
+    map.off('moveend', endMove)
+    visible = []
+    jobs = []
+    paths.clear()
+    sent.clear()
+  }
+  layer.once('remove', dispose)
+
+  function unavailable(event) {
+    event?.preventDefault()
+    dispose()
+    if (!dead && !moving) refresh()
+  }
+
+  function flush() {
+    if (disabled || dead || !jobs.length) return
+    try {
+      if (!worker) {
+        worker = new Worker(new URL('./roads.worker.js', import.meta.url), { type: 'module' })
+        worker.onerror = worker.onmessageerror = unavailable
+        worker.onmessage = ({ data }) => {
+          if (disabled || dead || data.generation !== generation) return
+          for (const [key, path] of data.results) paths.set(key, path)
+          if (!moving && !layer.isLoading() && data.results.some(([, path]) => path)) refresh()
+        }
+      }
+      const message = { generation, jobs }
+      if (visible.length !== sent.size || visible.some((t) => !sent.has(t.id))) {
+        // Leaflet can reuse a buffered tile on the next pan. Leave its buffer intact.
+        message.tiles = visible.map((t) => (sent.has(t.id) ? t.id : t))
+        sent = new Set(visible.map((t) => t.id))
+      }
+      worker.postMessage(message)
+      jobs = []
+    } catch {
+      unavailable()
+    }
+  }
+
+  return (from, to, mode) => {
+    if (
+      dead ||
+      disabled ||
+      moving ||
+      layer.isLoading() ||
+      mode === 'metro' ||
+      typeof Worker === 'undefined'
+    )
+      return null
+    const tiles = Object.values(layer._tiles)
+      .filter((t) => t.current && t.el.roads?.z >= 11)
+      .map((t) => t.el.roads)
+    if (!tiles.length) return null
+    if (tiles.length !== visible.length || tiles.some((t, i) => visible[i] !== t)) {
+      generation++
+      visible = tiles
+      paths.clear()
+      jobs = []
+    }
+    const key = [mode, from.lat, from.lon, to.lat, to.lon].join(',')
+    if (paths.has(key)) return paths.get(key)
+    paths.set(key, null)
+    if (!jobs.length) queueMicrotask(flush)
+    jobs.push({ key, mode, a: { lat: from.lat, lon: from.lon }, b: { lat: to.lat, lon: to.lon } })
+    return null
+  }
 }

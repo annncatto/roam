@@ -12,18 +12,29 @@ p.on('console', (m) => {
 
 p.setDefaultTimeout(12000)
 const shot = async (n) => {
+  await p.mouse.move(1, 1)
   await p.waitForTimeout(850)
   await p.waitForFunction(
     () => [...document.querySelectorAll('.leaflet-tile-loaded')].some((el) => el.offsetWidth > 0),
     null,
     { timeout: 6500 },
   )
+  await p
+    .waitForFunction(
+      () =>
+        !document.querySelector('#map .leaflet-tile-pane canvas.leaflet-tile:not(.leaflet-tile-loaded)'),
+      null,
+      { timeout: 3500 },
+    )
+    .catch(() => {})
+  await p.waitForTimeout(270)
   await p.screenshot({ path: '/tmp/' + n + (process.env.MOBILE ? 'm' : '') + '.png' })
 }
 await p.goto(process.env.URL || 'http://127.0.0.1:5173/')
 await p.waitForSelector('.pin')
 await p.fill('#destination input', '青岛')
 await p.keyboard.press('Enter')
+await p.waitForSelector('#globe[hidden]', { state: 'attached' })
 await p.waitForSelector('.cal-root')
 await p.waitForTimeout(3200)
 await shot('date')
@@ -40,9 +51,38 @@ for (const name of ['栈桥', '五四广场', '八大关']) {
   await p.locator('.choices button').filter({ hasText: name }).first().click()
 }
 await shot('route')
+await act('view')
+await p.locator('.stats').waitFor()
+assert.equal(await p.locator('#map .point').count(), 0)
+await shot('trace')
+await act('view')
+await p.locator('#map .point').first().waitFor()
+assert.equal(await p.locator('.stats').count(), 0)
+
+// A real pan folds the card. Restoring it must keep the same map position.
+const { width, height } = p.viewportSize()
+const x = width * 0.66,
+  y = height * 0.19
+await p.mouse.move(x, y)
+await p.mouse.down()
+await p.mouse.move(x - 12, y + 3, { steps: 8 })
+await p.mouse.up()
+await p.locator('#openCard').waitFor()
+assert.equal(await p.locator('#card').isVisible(), false)
+await p.waitForTimeout(350)
+const marker = p.locator('#map .point.planned').first()
+const position = await marker.boundingBox()
+await p.locator('#openCard').click()
+await p.locator('#card').waitFor()
+await p.waitForTimeout(350)
+const restored = await marker.boundingBox()
+assert.equal(restored.x, position.x)
+assert.equal(restored.y, position.y)
 await act('metro')
 await shot('metro')
 await act('leg-2')
+assert.equal(await p.locator('.point.planned').count(), 2)
+assert.equal(await p.locator('.seq.focused').innerText(), '3')
 await shot('mode')
 await p.keyboard.press('Escape')
 await p.locator('.stop-detail').nth(2).click()
@@ -70,6 +110,7 @@ await p.click('[data-act=delete-0]')
 await p.click('dialog .primary')
 await p.setInputFiles('dialog input', backup)
 await p.click('dialog .choice')
+await p.waitForSelector('#globe[hidden]', { state: 'attached' })
 await p.getByText('海边日落', { exact: true }).waitFor()
 await p.locator('[data-act=fold]:visible').click()
 await p.waitForSelector('#openCard:visible')

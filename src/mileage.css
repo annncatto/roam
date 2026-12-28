@@ -1,0 +1,63 @@
+.view-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  min-width: 42px;
+  padding: 5px 3px;
+  white-space: nowrap;
+}
+.view-switch:hover,
+.view-switch[aria-pressed='true'] {
+  color: var(--blue);
+  background: #244cdc09;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 18px 0 7px;
+  border-top: 1px solid #24263a36;
+  padding-top: 16px;
+}
+.stats div + div {
+  border-left: 1px solid #24263a36;
+  padding-left: 16px;
+}
+.stats small {
+  display: block;
+  margin-bottom: 6px;
+  letter-spacing: 0.1em;
+}
+.stats b {
+  font: 600 34px/1 var(--narrow);
+  font-variant-numeric: tabular-nums;
+}
+.stats span {
+  font: 12px var(--mono);
+  margin: 0 7px 0 4px;
+}
+#planner.tracing #map .place-labels,
+#planner.tracing .station-name {
+  display: none;
+}
+#planner.tracing #map .leaflet-tile-pane {
+  filter: grayscale(0.9) contrast(1.06);
+}
+#planner:not(.tracing) #map .place-labels {
+  opacity: 0.5;
+}
+#planner.tracing #map .leaflet-tile-pane:has(.raster-fallback) {
+  opacity: 0.35;
+}
+@media (max-width: 380px) {
+  .view-switch {
+    min-width: 32px;
+  }
+  .stats span {
+    margin-right: 4px;
+  }
+  .stats b {
+    font-size: 30px;
+  }
+}
