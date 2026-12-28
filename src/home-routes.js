@@ -27,7 +27,6 @@ export function homeRoutes(open) {
     if (!rows.length) {
       delete card.dataset.issue
       card.removeAttribute('aria-label')
-      card.removeAttribute('title')
       card.replaceChildren()
       next.replaceChildren()
       return
@@ -36,15 +35,15 @@ export function homeRoutes(open) {
     const route = rows[index]
     const { number, city, author, days, stops, start } = route
     card.dataset.issue = number
-    card.title = `${city} · ${start} · @${author}`
     card.setAttribute(
       'aria-label',
       `公开路线，${city}，${days} 天，${stops} 站，作者 ${author}，${start}`,
     )
-    card.innerHTML = `${trace(route)}
-      <span class="home-caption">
-        <span><b>${esc(city)}</b><small>${esc(days)} 天 · ${esc(stops)} 站</small></span>
-        <em>@${esc(author)}</em>
+    card.innerHTML = `${icon('Route', 17)}<span class="route-city">${esc(city)}</span>
+      <small>${esc(days)} 天<span> · ${esc(stops)} 站</span></small>
+      <span class="route-peek" aria-hidden="true">
+        ${trace(route)}
+        <span><b>@${esc(author)}</b><time>${esc(start)}</time></span>
       </span>`
     next.hidden = rows.length === 1
     if (!next.hidden) {

@@ -135,7 +135,27 @@ async function check(mobile, state, link) {
       await page.locator('.results button').first().waitFor()
       assert.equal(await cards.count(), 0)
     } else {
-      await visibleCard(items[0])
+      const first = await visibleCard(items[0])
+      const peek = first.locator('.route-peek')
+      assert.equal(await peek.isVisible(), false)
+      if (mobile) {
+        await page.setViewportSize({ width: 320, height: 568 })
+        const city = first.locator('.route-city')
+        assert.equal(await city.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+        const random = await page.locator('#random').boundingBox()
+        const toolbar = await home.boundingBox()
+        assert.ok(toolbar.x + toolbar.width <= random.x)
+        await page.setViewportSize({ width: 390, height: 844 })
+      } else {
+        await first.hover()
+        await peek.waitFor()
+        assert.match(await peek.textContent(), /daybreak/)
+        await page.mouse.move(1, 1)
+        await peek.waitFor({ state: 'hidden' })
+        await page.keyboard.press('Tab')
+        await first.focus()
+        await peek.waitFor()
+      }
       await unchanged()
       // Paging alone uses only the lightweight summaries.
       const next = home.locator('[data-act=next-route]')

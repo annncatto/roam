@@ -1,143 +1,157 @@
 #homeRoutes {
   position: absolute;
-  left: var(--start, var(--pad));
-  bottom: max(100px, calc(env(safe-area-inset-bottom) + 82px));
-  max-width: min(300px, calc(100vw - 2 * var(--pad) - 50px));
+  display: flex;
+  align-items: center;
+  left: calc(var(--start, var(--pad)) + 94px);
+  bottom: 32px;
+  max-width: min(302px, 37vw);
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+#homeRoutes button {
+  height: 44px;
+}
+.home-route {
+  justify-content: flex-start;
+  letter-spacing: 0.05em;
+  gap: 9px;
+  font-size: 13px;
+}
+.route-city,
+.route-peek b {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.home-route small {
+  color: inherit;
+  opacity: 0.64;
+  white-space: nowrap;
+  font-size: 12px;
+}
+#homeRoutes [data-act] {
+  flex: none;
+  min-width: 44px;
+  gap: 2px;
+  font: 11px var(--mono);
+}
+#homeRoutes button:is(:hover, :focus-visible) > svg {
+  color: var(--planned);
+}
+.route-peek {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-variant-numeric: tabular-nums;
-  transition: opacity 0.15s;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 8px 14px 8px 9px;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(5px);
+  transition:
+    opacity 150ms,
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 150ms;
+  pointer-events: none;
 }
-#homeRoutes [data-issue] {
+.route-peek b,
+.route-peek time {
+  display: block;
+  max-width: 150px;
   text-align: left;
-  justify-content: flex-start;
-  min-height: 52px;
-  gap: 14px;
+  font: 12px/1.7 var(--mono);
+  letter-spacing: 0;
 }
-#homeRoutes [data-issue]:is(:hover, :focus-visible) b,
-#homeRoutes [data-act]:is(:hover, :focus-visible) {
-  color: var(--planned);
+.route-peek time {
+  opacity: 0.64;
+  font-size: 11px;
 }
 .home-trace {
-  width: 80px;
+  width: 72px;
   fill: none;
   stroke: var(--planned);
   stroke-width: 1.45;
   stroke-linejoin: round;
   stroke-linecap: round;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-#homeRoutes [data-issue]:is(:hover, :focus-visible) .home-trace {
-  transform: translateY(-2px) scale(1.04);
 }
 .home-trace circle {
-  fill: #efeee9;
+  fill: var(--paper);
 }
 .home-trace circle:first-of-type {
   fill: var(--planned);
 }
-.home-caption {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-  animation: pop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+@media (hover: hover) {
+  .home-route:hover .route-peek {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
 }
-.home-caption span {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-.home-caption b,
-.home-caption em {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.home-caption b {
-  font-size: 16px;
-  font-weight: 600;
-  transition: color 0.16s;
-}
-.home-caption small {
-  white-space: nowrap;
-  font-size: 12px;
-  color: inherit;
-}
-.home-caption em {
-  font: 11px/1.4 var(--mono);
-  opacity: 0.68;
-}
-#homeRoutes [data-act] {
-  font: 11px var(--mono);
-  gap: 2px;
-  min-height: 44px;
-  min-width: 44px;
-}
-#globe:has(.zoomed) #homeRoutes,
-#globe.shadow #homeRoutes,
-#globe.dusk #homeRoutes {
-  color: #202529;
-  background: #efeee9f5;
-  box-shadow: 0 0 0 6px #efeee9f5;
+.home-route:focus-visible .route-peek {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }
 .depart #homeRoutes,
 #destination:has(.results:not([hidden])) ~ #homeRoutes {
   visibility: hidden;
-  opacity: 0;
   pointer-events: none;
 }
-@media (min-width: 900px) and (min-aspect-ratio: 6/5) {
-  #homeRoutes {
-    max-width: min(27vw, 322px);
-  }
+#globe:has(.zoomed) #homeRoutes {
+  color: var(--ink);
+  background: #efeee9ed;
+  box-shadow: 0 0 0 6px #efeee9ed;
 }
-@media (min-width: 651px) and (max-width: 899px), (min-width: 651px) and (max-aspect-ratio: 6/5) {
-  #homeRoutes {
-    background: #efeee9f5;
-    box-shadow: 0 0 0 4px #efeee9f5;
-    color: #202529;
-    bottom: 86px;
+@media (max-width: 899px), (max-aspect-ratio: 6/5) {
+  #globe:has(#homeRoutes:not([hidden])) #random {
+    left: auto;
+    right: calc(var(--pad) + 58px);
+    translate: none;
   }
-}
-@media (max-width: 1060px) {
-  #homeRoutes {
-    gap: 5px;
-  }
-  #homeRoutes [data-issue] {
-    gap: 9px;
-  }
-  .home-trace {
-    width: 64px;
+  #globe.shadow:not(:has(.zoomed)) #homeRoutes {
+    color: #fff;
+    text-shadow: 0 1px 4px #101824;
   }
 }
 @media (max-width: 650px) {
   #homeRoutes {
-    bottom: max(69px, calc(env(safe-area-inset-bottom) + 52px));
+    left: calc(var(--pad) + 56px);
+    bottom: 20px;
+    max-width: calc(100vw - 2 * var(--pad) - 222px);
+    gap: 4px;
   }
-  #homeRoutes [data-issue] {
-    min-height: 44px;
+  .home-route {
+    gap: 6px;
   }
-  .home-caption {
-    gap: 0;
+  .home-route small span {
+    display: none;
   }
-  .home-caption b {
-    font-size: 15px;
+  .route-peek {
+    left: -40px;
   }
-  .home-caption small {
-    font-size: 11px;
-  }
-  #globe:has(#homeRoutes:not([hidden])) .about {
-    top: var(--top);
-    left: calc(var(--pad) + 110px);
-    bottom: auto;
-    height: 32px;
+  #globe:has(#homeRoutes:not([hidden])) #random {
+    letter-spacing: 0.05em;
+    gap: 6px;
   }
 }
-@media (max-height: 520px) and (min-width: 900px) {
+@media (max-width: 420px) {
+  #homeRoutes:has([data-act]:not([hidden])) small {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  #globe:has(#homeRoutes:not([hidden])) #random {
+    right: calc(var(--pad) + 46px);
+    width: 42px;
+  }
+  #globe:has(#homeRoutes:not([hidden])) #random span {
+    display: none;
+  }
   #homeRoutes {
-    left: calc(var(--start) + 90px);
-    bottom: 28px;
+    max-width: calc(100vw - 2 * var(--pad) - 156px);
   }
 }
