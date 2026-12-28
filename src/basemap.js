@@ -96,8 +96,24 @@ function vectorLayer(map, fallback) {
     updateWhenZooming: false,
   })
   const names = labels(map)
-  const update = () => names.redraw(layer._tiles)
+  let moving = false
+  const start = () => {
+    moving = true
+  }
+  const update = () => {
+    if (!moving) names.redraw(layer._tiles)
+  }
+  const finish = () => {
+    moving = false
+    for (const tile of sources.values()) tile.resume?.()
+    pump()
+    update()
+  }
   const sources = new Map()
+  // Keep a short history of compressed source data, never whole canvases.
+  const recent = new Map()
+  const previews = new Map()
+  let cachedBytes = 0
   const queue = new Set()
   let tileId = 0,
     drawing,
@@ -116,7 +132,12 @@ function vectorLayer(map, fallback) {
   // discard all queued jobs immediately, even while decoding a dense tile.
   function pump() {
     if (drawing || !queue.size) return
-    drawing = queue.values().next().value
+    for (const job of queue) {
+      if (moving && job.el.preview) continue
+      drawing = job
+      break
+    }
+    if (!drawing) return
     queue.delete(drawing)
     const { tile, coords, factor } = drawing
     renderer.postMessage({
@@ -130,9 +151,27 @@ function vectorLayer(map, fallback) {
     })
     tile.sent = true
   }
+  // Downsample each completed tile once, spreading the work over the
+  // worker's replies instead of copying a whole viewport on the next wheel.
+  function remember(bitmap, coords) {
+    const key = layer._tileCoordsToKey(coords)
+    if (previews.has(key)) return
+    let thumb
+    if (previews.size === 48) {
+      const first = previews.keys().next().value
+      thumb = previews.get(first)
+      previews.delete(first)
+    } else {
+      thumb = document.createElement('canvas')
+      thumb.width = thumb.height = 96
+    }
+    thumb.getContext('2d').drawImage(bitmap, 0, 0, 96, 96)
+    previews.set(key, thumb)
+  }
   renderer.onmessage = ({ data: { bitmap, names } }) => {
     const { el, done, tile } = drawing
     if (el.job) {
+      remember(bitmap, drawing.coords)
       el.width = el.height = bitmap.width
       const ctx = el.getContext('bitmaprenderer')
       if (ctx) ctx.transferFromImageBitmap(bitmap)
@@ -155,12 +194,27 @@ function vectorLayer(map, fallback) {
     const controller = new AbortController()
     const tile = { key, controller, users: new Set(), data: { ...coords, id: ++tileId } }
     sources.set(key, tile)
+    if (recent.has(key)) {
+      tile.data = recent.get(key)
+      recent.delete(key)
+      cachedBytes -= tile.data.bytes.byteLength
+      return tile
+    }
     source
-      .then((url) =>
-        fetch(L.Util.template(url, coords), {
+      .then(async (url) => {
+        // Don't fetch intermediate levels covered by previews. The z14
+        // source is shared by every display level from z15 onwards.
+        if (!controller.signal.aborted && moving && [...tile.users].every(({ el }) => el.preview)) {
+          await new Promise((resolve) => {
+            tile.resume = resolve
+          })
+          tile.resume = null
+        }
+        if (controller.signal.aborted) throw controller.signal.reason
+        return fetch(L.Util.template(url, coords), {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-        }),
-      )
+        })
+      })
       .then((r) => {
         if (!r.ok) throw Error()
         return r.arrayBuffer()
@@ -188,12 +242,43 @@ function vectorLayer(map, fallback) {
     const tile = sources.get(key) || request(key, parent)
     const job = (el.job = { el, done, tile, coords, factor })
     tile.users.add(job)
-    if (tile.data.bytes) {
-      queue.add(job)
-      pump()
-    }
+    if (tile.data.bytes) queue.add(job)
     return el
   }
+  // Crop the visible parent into its new children while awaiting sharper
+  // data. This bounds the compositor's scale even across a long wheel burst.
+  layer.on('tileloadstart', ({ tile: el, coords: { x, y, z } }) => {
+    for (let d = 0; d <= 7 && z - d >= 3; d++) {
+      const factor = 2 ** d
+      const left = Math.floor(x / factor),
+        top = Math.floor(y / factor)
+      const key = [left, top, z - d].join(':')
+      const parent = layer._tiles[key]
+      const wrappedKey = [Math.floor(el.job.coords.x / factor), top, z - d].join(':')
+      const src = parent?.active ? parent.el : previews.get(wrappedKey)
+      if (!src) continue
+      const size = src.width / factor
+      const width = Math.max(1, Math.round(size))
+      el.width = el.height = width
+      el.getContext('2d').drawImage(
+        src,
+        (x - left * factor) * size,
+        (y - top * factor) * size,
+        size,
+        size,
+        0,
+        0,
+        width,
+        width,
+      )
+      el.preview = !parent?.active || z < 15
+      el.style.visibility = 'visible'
+      // Release the parent, but leave 'loaded' unset until real data arrives.
+      layer._tiles[[x, y, z].join(':')].active = true
+      break
+    }
+    pump()
+  })
   layer.on('tileunload', ({ tile: el }) => {
     const job = el.job
     const tile = job.tile
@@ -205,16 +290,34 @@ function vectorLayer(map, fallback) {
     // Leaflet removes the previous grid before adding the new one. Let
     // this view reset finish before releasing a source required by both.
     queueMicrotask(() => {
-      if (tile.users.size || !sources.delete(tile.key)) return
+      if (tile.users.size || sources.get(tile.key) !== tile) return
+      sources.delete(tile.key)
       tile.controller.abort()
+      tile.resume?.()
+      if (tile.data.bytes) {
+        recent.set(tile.key, tile.data)
+        cachedBytes += tile.data.bytes.byteLength
+        while (recent.size > 48 || cachedBytes > 6 * 1024 * 1024) {
+          const key = recent.keys().next().value
+          cachedBytes -= recent.get(key).bytes.byteLength
+          recent.delete(key)
+        }
+      }
       if (tile.sent) renderer.postMessage({ id: tile.data.id, release: true })
     })
   })
-  map.on('moveend', update)
+  map.on('movestart', start)
+  map.on('moveend', finish)
   layer.once('remove', () => {
-    map.off('moveend', update)
+    map.off('movestart', start)
+    map.off('moveend', finish)
+    recent.clear()
+    previews.clear()
     names.remove()
-    for (const tile of sources.values()) tile.controller.abort()
+    for (const tile of sources.values()) {
+      tile.controller.abort()
+      tile.resume?.()
+    }
     sources.clear()
     queue.clear()
     renderer.terminate()

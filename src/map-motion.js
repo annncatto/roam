@@ -1,3 +1,5 @@
+import { DomEvent } from 'leaflet'
+
 // Leaflet 1.9's flyTo frames keep marker positions, vector layers and the
 // tile grid in one projection. Use the same update path with a shorter,
 // critically damped move in Mercator space, without the extra zoom-out.
@@ -5,24 +7,81 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 export function mapCamera(map) {
   const node = map.getContainer()
   let frame = 0,
-    destination
+    destination,
+    gesture
   const interrupt = () => {
     if (!frame) return
     cancelAnimationFrame(frame)
     frame = 0
     destination = null
+    gesture = null
     node.classList.remove('gliding')
     // Finalise the grid even on a same-zoom pan or an interrupted glide.
     map.fire('zoom')
     map._moveEnd(true)
   }
-  const events = ['pointerdown', 'wheel', 'keydown']
+  // One gesture owns one camera move. Leaflet's default wheel handler calls
+  // setView for every step, discarding even the tiles still under the cursor.
+  function zoomAt(next) {
+    const z = map.getZoom()
+    if (next === z) return
+    const center = map.unproject(map.project(gesture.anchor, next).subtract(gesture.offset), next)
+    // Fill newly exposed edges on the way out. Zooming in can reuse a
+    // cropped parent for longer without exposing any part of the background.
+    const refresh =
+      next - gesture.grid >= 1.75 || next - gesture.grid < -0.5 || Math.floor(next) < Math.floor(z)
+    if (refresh) gesture.grid = Math.round(next)
+    map._move(center, next, refresh ? undefined : { pinch: true, flyTo: true })
+  }
+  function zoomFrame(now) {
+    const finish = now - gesture.time >= 155
+    const step = finish || reduced.matches ? 1 : 1 - Math.exp(-Math.max(0, now - gesture.prev) / 40)
+    gesture.prev = now
+    const z = map.getZoom()
+    const target = map._limitZoom(gesture.goal)
+    zoomAt(z + (target - z) * step)
+    if (finish) interrupt()
+    else frame = requestAnimationFrame(zoomFrame)
+  }
+  function zoomBy(delta, cursor) {
+    const now = performance.now()
+    if (!gesture) {
+      interrupt()
+      map._stop()
+      const z = map.getZoom()
+      if ((delta > 0 && z >= map.getMaxZoom()) || (delta < 0 && z <= map.getMinZoom())) return
+      gesture = { goal: z, grid: Math.round(z), prev: now - 12 }
+      map._moveStart(true)
+      node.classList.add('gliding')
+      frame = requestAnimationFrame(zoomFrame)
+    }
+    const middle = map.getSize().divideBy(2)
+    const point = cursor || middle
+    if (!gesture.point?.equals(point)) {
+      gesture.point = point
+      gesture.offset = point.subtract(middle)
+      gesture.anchor = map.containerPointToLatLng(point)
+    }
+    gesture.time = now
+    gesture.goal = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), gesture.goal + delta))
+  }
+  function wheel(e) {
+    const pixels = DomEvent.getWheelDelta(e)
+    if (!pixels) return
+    DomEvent.stop(e)
+    zoomBy(Math.max(-2, Math.min(2, pixels / 45)), map.mouseEventToContainerPoint(e))
+  }
+  map.scrollWheelZoom.disable()
+  node.addEventListener('wheel', wheel, { passive: false })
+  const events = ['pointerdown', 'keydown']
   for (const type of events) node.addEventListener(type, interrupt, { capture: true, passive: true })
   map.once('unload', () => {
     cancelAnimationFrame(frame)
+    node.removeEventListener('wheel', wheel)
     for (const type of events) node.removeEventListener(type, interrupt, true)
   })
   function go(to, zoom, animate = true) {
+    if (gesture) interrupt()
     if (!animate || reduced.matches || !map._move) {
       interrupt()
       map.setView(to, zoom, { animate: false })
@@ -75,7 +134,7 @@ export function mapCamera(map) {
     const point = map.project(to, zoom).add(offset)
     go(map.unproject(point, zoom), zoom)
   }
-  return { go, interrupt, shift }
+  return { go, interrupt, shift, zoomBy }
 }
 
 // Normalised SVG length means one stroke, even on routes with many bends.

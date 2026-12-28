@@ -10,6 +10,7 @@ const phone = () => innerWidth <= 700
 export function createMap(city, onPlace, onBlank, onDrag) {
   const map = L.map('map', {
     zoomAnimation: false,
+    fadeAnimation: false,
     zoomControl: false,
     minZoom: 3,
     maxZoom: 19,
@@ -151,7 +152,20 @@ export function createMap(city, onPlace, onBlank, onDrag) {
       if (!keep.has(layer)) metro.removeLayer(layer)
     })
   }
+  const markerCache = new WeakMap()
+  const visibleMarkers = new Set()
   function marker(p, html, cls, z, callback) {
+    const cached = markerCache.get(p)
+    if (cached && cached.cls === cls && cached.z === z && dots.hasLayer(cached.m)) {
+      if (cached.html !== html) {
+        cached.m.getElement().innerHTML = html
+        cached.html = html
+      }
+      cached.callback = callback
+      visibleMarkers.add(cached.m)
+      return
+    }
+    const item = { html, cls, z, callback }
     const m = L.marker(ll(p), {
       icon: L.divIcon({ html, className: 'point ' + cls, iconSize: [24, 24], iconAnchor: [12, 12] }),
       zIndexOffset: z,
@@ -159,12 +173,21 @@ export function createMap(city, onPlace, onBlank, onDrag) {
       riseOnHover: true,
     })
       .addTo(dots)
-      .on('click', callback)
+      .on('click', () => item.callback())
+    item.m = m
+    markerCache.set(p, item)
+    visibleMarkers.add(m)
     m.getElement().setAttribute('aria-label', p.name)
     if (cls === 'tiny') m.bindTooltip(esc(p.name), { direction: 'top', className: 'station-name' })
   }
   function paintPoints() {
-    dots.clearLayers()
+    visibleMarkers.clear()
+    buildPoints()
+    dots.eachLayer((marker) => {
+      if (!visibleMarkers.has(marker)) dots.removeLayer(marker)
+    })
+  }
+  function buildPoints() {
     if (tracing) return
     const screen = (p) => map.latLngToContainerPoint(ll(p))
     const taken = [],
@@ -276,6 +299,13 @@ export function createMap(city, onPlace, onBlank, onDrag) {
   })
   map.on('click', (e) => onBlank(e.latlng))
   return {
+    drive(createLayer) {
+      camera.interrupt()
+      focus = null
+      folded = true
+      this.show([], [], [], null, null, false, -1, true)
+      return createLayer(map, camera)
+    },
     setFolded(value, follow = false) {
       const before = offset()
       folded = value
@@ -303,10 +333,7 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     fit,
     fitLeg: () => fit(activeLeg),
     overview,
-    zoom(d) {
-      camera.interrupt()
-      map.setZoom(map.getZoom() + d)
-    },
+    zoom: camera.zoomBy,
     remove() {
       map.remove()
     },
