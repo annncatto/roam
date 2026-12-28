@@ -2,7 +2,6 @@ import { scene } from './scene'
 import { mileage, viewButton } from './mileage'
 import { btn, esc, icon, dialog, modal, $ } from './ui'
 import { advance, short, options, modes, totals } from './itinerary'
-export const routeColor = '#234be0'
 const distance = (km) => (km < 1 ? Math.round(km * 100) * 10 + ' m' : km.toFixed(1) + ' km')
 function dayProgress(route, segments) {
   const { km, minutes } = totals(segments)
@@ -22,29 +21,75 @@ function stopLine(p, i, target, focus = false, pair = false) {
   return `<div class="row stop-line${target ? ' target' : ''}" data-stop="${i}" ${target && !pair ? 'aria-current="step"' : ''}>
  ${target ? scene(stopSymbol(p)) : ''}
  <button class="seq ${focus ? 'focused' : ''} ${p.visited ? 'visited' : ''}" data-act="visit-${i}" title="${check}" aria-label="${check}，${esc(p.name)}" aria-pressed="${!!p.visited}">${p.visited ? icon('Check', 19) : i + 1}</button>
- <button class="stop-detail" aria-label="${target && !pair ? '下一站，' : ''}${esc(p.name)}${time ? '，' + time : ''}，旅行记录" data-act="note-${i}">
-   <strong><span>${esc(p.name)}</span>${time ? '<time>' + time + '</time>' : ''}</strong>${p.note ? '<small>' + esc(p.note) + '</small>' : ''}
+ <button class="stop-detail" aria-label="${pair ? (target ? '更换终点，' : '更换起点，') : ''}${target && !pair ? '下一站，' : ''}${esc(p.name)}${time ? '，' + time : ''}${pair ? '' : '，旅行记录'}" data-act="${pair ? 'endpoint' : 'note'}-${i}">
+   <strong><span>${esc(p.name)}</span>${time ? '<time>' + time + '</time>' : ''}${pair ? icon('ChevronDown', 14) : ''}</strong>${p.note ? '<small>' + esc(p.note) + '</small>' : ''}
  </button>
  ${pair ? '' : btn('drag-' + i, 'GripVertical', '调整顺序', 'round drag')}</div>`
 }
 function legButton(leg, i) {
   if (!leg?.minutes) return ''
   const label = leg.label || modes[leg.mode][1]
-  return `<button class="leg" data-act="leg-${i}" aria-label="${esc(label)}，${distance(leg.km)}，约 ${leg.minutes} 分钟，选择交通方式" title="${esc(label)}" aria-expanded="false">${icon(modes[leg.mode][0], 15)}<span>${distance(leg.km)}</span><small>约 ${leg.minutes} 分</small></button>`
+  return `<button class="leg" data-act="leg-${i}" aria-label="${esc(label)}，${distance(leg.km)}，约 ${leg.minutes} 分钟，查看路线和交通方式" title="查看路线 · ${esc(label)}" aria-expanded="false">${icon(leg.road ? 'Route' : modes[leg.mode][0], 15)}<span>${distance(leg.km)}</span><small>约 ${leg.minutes} 分</small></button>`
 }
-function pairView(route, segments, i, network) {
-  const leg = segments[i]
-  const previous = i ? btn('leg-' + i, 'ArrowLeft', '上一段') : '<span></span>'
-  const next = i + 1 < segments.length ? btn('leg-' + (i + 2), 'ArrowRight', '下一段') : '<span></span>'
+function pairView(route, { start, end, leg, preview }, network) {
+  const previous = !preview && start ? btn('leg-' + start, 'ArrowLeft', '上一段') : '<span></span>'
+  const next =
+    !preview && end + 1 < route.length
+      ? btn('leg-' + (end + 1), 'ArrowRight', '下一段')
+      : '<span></span>'
   return `<section class="pair-card">
-   ${stopLine(route[i], i, false, false, true)}
-   <div class="pair-meta">${icon(modes[leg.mode][0], 16)}<span>${esc(leg.label || modes[leg.mode][1])}</span>${distance(leg.km)}</div>
-   ${stopLine(route[i + 1], i + 1, true, true, true)}
-   ${modeChoices(route[i], route[i + 1], leg.mode, network)}
+   ${stopLine(route[start], start, false, false, true)}
+   <div class="pair-meta">
+    <span class="leg-info" aria-live="polite">${legInfo(leg, preview)}</span>
+   </div>
+   ${stopLine(route[end], end, true, true, true)}
+   ${modeChoices(route[start], route[end], leg, network, preview)}
   </section>
-  <nav class="pair-nav">${previous}<button data-act="leg-${i + 1}" aria-expanded="true">${icon('Route', 16)}全部地点</button>${next}</nav>`
+  <nav class="pair-nav">${previous}<button data-act="back" aria-expanded="true">${icon('Route', 16)}全部地点</button>${next}</nav>`
 }
-export function dayHTML(trip, route, segments, activeLeg, network, tracing) {
+function legInfo(leg, preview) {
+  const label = leg.road !== false && !leg.path ? '仅示意' : leg.label || ''
+  return `${icon(leg.road ? 'Route' : modes[leg.mode][0], 15)}${preview ? '<small>预览</small>' : ''}${label ? '<span title="' + esc(label) + '">' + esc(label) + '</span>' : ''}<b>${distance(leg.km)}</b>`
+}
+export function chooseEndpoint(route, pair, selectingStart, choose) {
+  const other = selectingStart ? pair.end : pair.start
+  const selected = selectingStart ? pair.start : pair.end
+  dialog(
+    selectingStart ? '起点' : '终点',
+    route
+      .map(
+        (p, i) =>
+          `<button class="choice" data-endpoint="${i}"><b>${i + 1}</b><span>${esc(p.name)}</span>${i === selected ? icon('Check', 16) : ''}</button>`,
+      )
+      .join(''),
+  )
+  for (const option of modal.querySelectorAll('[data-endpoint]'))
+    option.onclick = () => {
+      modal.close()
+      const i = Number(option.dataset.endpoint)
+      if (i === other) choose(pair.end, pair.start)
+      else if (i !== selected) choose(selectingStart ? i : other, selectingStart ? other : i)
+    }
+}
+export function refreshLeg(body, route, segments, pair, index) {
+  if (pair) {
+    const info = $('.leg-info', body)
+    if (!info) return
+    info.innerHTML = legInfo(pair.leg, pair.preview)
+    const active = $('.mode-choices [aria-pressed=true]', body)
+    if (active) {
+      const time = $('small', active)
+      if (time) time.textContent = '约 ' + pair.leg.minutes + ' 分钟'
+      active.title = active.ariaLabel = modeLabel(pair.leg, pair.leg, pair.preview)
+    }
+    return
+  }
+  const leg = $('[data-act="leg-' + (index + 1) + '"]', body)
+  if (leg) leg.outerHTML = legButton(segments[index], index + 1)
+  const stats = $('.day-progress', body)
+  if (stats) stats.outerHTML = dayProgress(route, segments)
+}
+export function dayHTML(trip, route, segments, pair, network, tracing) {
   const next = route.findIndex((p) => !p.visited)
   const days = trip.days
     .map(
@@ -54,7 +99,7 @@ export function dayHTML(trip, route, segments, activeLeg, network, tracing) {
     .join('')
   const head = `<header class="daybar deck-head"><div class="days">${days}</div>${segments.length || tracing ? viewButton(tracing) : ''}${btn('edit', 'CalendarDays', '编辑旅行')}</header>`
   if (tracing) return head + mileage(segments)
-  if (activeLeg >= 0) return head + pairView(route, segments, activeLeg, network)
+  if (pair) return head + pairView(route, pair, network)
   const rows = route
     .map(
       (p, i) =>
@@ -68,12 +113,20 @@ export function dayHTML(trip, route, segments, activeLeg, network, tracing) {
     (rows ? `<footer class="day-footer">${dayProgress(route, segments)}${add}</footer>` : add)
   )
 }
-function modeChoices(a, b, active, network) {
-  const buttons = options(a, b, network).map(({ mode, label, km, minutes }) => {
+function modeLabel(active, option, preview) {
+  const { mode, label, km, minutes } = option.mode === active.mode ? active : option
+  const action =
+    active.mode === mode && active.road ? '恢复直连' : preview ? '预览路线' : '在日程中显示路线'
+  return (label || modes[mode][1]) + ' · ' + distance(km) + ' · 约 ' + minutes + ' 分钟 · ' + action
+}
+function modeChoices(a, b, active, network, preview) {
+  const buttons = options(a, b, network).map((option) => {
+    const { mode, minutes } = option.mode === active.mode ? active : option
     const [glyph, name] = modes[mode]
-    const title = esc(label || name) + ' · ' + distance(km) + ' · 约 ' + minutes + ' 分钟'
-    return `<button data-act="mode-${mode}" data-mode="${mode}" aria-pressed="${active === mode}" title="${title}" aria-label="${title}">
-      <span>${icon(glyph, 14)}${name}</span><small>约 ${minutes} 分钟</small></button>`
+    const routed = active.mode === mode && !!active.road
+    const title = esc(modeLabel(active, option, preview))
+    return `<button data-act="mode-${mode}" data-mode="${mode}" data-routed="${routed}" aria-pressed="${active.mode === mode}" title="${title}" aria-label="${title}">
+      <span>${icon(routed ? 'Route' : glyph, 14)}${name}</span><small>约 ${minutes} 分钟</small></button>`
   })
   return `<div class="mode-choices" role="group" aria-label="出行方式">${buttons.join('')}</div>`
 }

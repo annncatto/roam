@@ -13,16 +13,9 @@
   stroke-linecap: round;
 }
 .track-flag:is(:hover, :focus-visible) {
-  color: var(--blue, #244cdc);
+  color: var(--planned);
 }
 .track-flag:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -4px;
-}
-.track-fix {
-  pointer-events: none;
-  border: 2px solid white;
-  border-radius: 50%;
-  background: #ff102b;
-  box-sizing: border-box;
 }

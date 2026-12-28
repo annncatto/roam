@@ -127,14 +127,15 @@ export function mapCamera(map) {
     }
     frame = requestAnimationFrame(move)
   }
+  const view = () => destination || { to: map.getCenter(), zoom: map.getZoom() }
   function shift(offset) {
     // Repeated folds retarget the intended endpoint, preserving the anchor
     // even when the previous movement hasn't come to rest yet.
-    const { to, zoom } = destination || { to: map.getCenter(), zoom: map.getZoom() }
+    const { to, zoom } = view()
     const point = map.project(to, zoom).add(offset)
     go(map.unproject(point, zoom), zoom)
   }
-  return { go, interrupt, shift, zoomBy }
+  return { go, interrupt, shift, zoomBy, view }
 }
 
 // Normalised SVG length means one stroke, even on routes with many bends.

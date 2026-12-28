@@ -7,7 +7,7 @@ export const symbol = (p) =>
   p.kind === 'station' ? 'TrainFront' : p.kind === 'hotel' ? 'BedDouble' : 'MapPin'
 const ll = (p) => [p.lat, p.lon]
 const phone = () => innerWidth <= 700
-export function createMap(city, onPlace, onBlank, onDrag) {
+export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
   const map = L.map('map', {
     zoomAnimation: false,
     fadeAnimation: false,
@@ -19,16 +19,19 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     zoomSnap: 0.5,
   })
   map.attributionControl.setPrefix(false)
+  const palette = getComputedStyle(map.getContainer())
+  const choosing = palette.getPropertyValue('--choosing').trim()
+  const planned = palette.getPropertyValue('--planned').trim()
   let places = [],
     route = [],
     legs = [],
     network,
     metroVisible = false,
-    color,
     focus,
     folded = false,
     tracing = false,
-    activeLeg = -1
+    routeColor = planned,
+    pair = null
   const camera = mapCamera(map)
   const ink = L.svg({ padding: 0.35 })
   const routes = L.layerGroup().addTo(map),
@@ -44,18 +47,47 @@ export function createMap(city, onPlace, onBlank, onDrag) {
   function overview(animate = true) {
     center(ll(city), city.zoom || 12, animate)
   }
+  // Additions keep the current scale. Only reveal a pin outside the clear
+  // part of the viewport, taking the card's actual dragged position into account.
+  function include(point) {
+    const { to, zoom } = camera.view()
+    const { x: w, y: h } = map.getSize()
+    const p = map
+      .project(ll(point), zoom)
+      .subtract(map.project(to, zoom))
+      .add([w / 2, h / 2])
+    const clamp = (n, min, max) => Math.max(min, Math.min(n, max))
+    const right = w - (phone() ? 70 : 48)
+    const top = Math.min(h / 3, metroVisible ? 160 : 118)
+    let x = clamp(p.x, 46, right)
+    let y = clamp(p.y, top, h - 56)
+    const card = document.querySelector('#card:not([hidden])')?.getBoundingClientRect()
+    if (card && x > card.left - 36 && x < card.right + 36 && y > card.top - 26 && y < card.bottom + 46) {
+      const candidates = [
+        [card.right + 42, y],
+        [card.left - 42, y],
+        [x, card.top - 32],
+        [x, card.bottom + 52],
+      ].filter(([a, b]) => a >= 35 && a <= w - 34 && b >= top - 30 && b <= h - 30)
+      const distance = ([a, b]) => Math.hypot(a - p.x, b - p.y)
+      if (candidates.length) [x, y] = candidates.sort((a, b) => distance(a) - distance(b))[0]
+    }
+    if (Math.abs(x - p.x) > 1 || Math.abs(y - p.y) > 1) camera.shift([p.x - x, p.y - y])
+  }
   overview(false)
+  function needsRoads() {
+    return pair
+      ? !pair.straight && !pair.leg.path
+      : legs.some((leg) => (tracing || leg.road) && !leg.path)
+  }
   const streets = basemap(map, () => {
-    if (tracing || activeLeg >= 0) paintRoute()
+    if (needsRoads()) paintRoute()
   })
-  function fit(index = -1) {
+  function fit(selected) {
     if (!route.length) return overview()
-    const points =
-      index < 0
-        ? tracing
-          ? [...route.map(ll), ...legs.flatMap((leg) => leg.path || [])]
-          : route.map(ll)
-        : legs[index].path || [ll(route[index]), ll(route[index + 1])]
+    const points = selected
+      ? (!selected.straight && selected.leg.path) || [ll(route[selected.start]), ll(route[selected.end])]
+      : [...route.map(ll), ...legs.flatMap((leg) => ((tracing || leg.road) && leg.path) || [])]
     const bounds = L.latLngBounds(points)
     const [x, y] = offset()
     const bottom =
@@ -80,15 +112,15 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     }
     const zoom = map.getZoom()
     const bounds = map.getBounds().pad(0.2)
-    const used = legs[activeLeg]?.label?.split(' → ') || []
+    const used = pair?.leg.label?.split(' → ') || []
     const lines = new Map()
     const keep = new Set()
-    const accent = activeLeg >= 0 || network.selected
-    const railColor = (line) => (accent && line.color) || '#7d8494'
+    const accent = pair || network.selected
+    const railColor = (line) => (pair ? '#9496a0' : accent && line.color) || '#7d8494'
     const weight = accent ? (zoom >= 13 ? 2.8 : 2) : zoom >= 13 ? 1.45 : 1.15
-    const opacity = accent ? 0.95 : route.length ? 0.63 : 0.76
+    const opacity = pair ? 0.52 : accent ? 0.95 : route.length ? 0.63 : 0.76
     for (const line of network.lines) {
-      if (activeLeg >= 0 && !used.includes(line.name)) continue
+      if (pair && !used.includes(line.name)) continue
       lines.set(line.id, line)
       const color = railColor(line)
       let track = railLayers.get(line)
@@ -194,9 +226,7 @@ export function createMap(city, onPlace, onBlank, onDrag) {
       occupied = []
     const bounds = map.getBounds().pad(0.25)
     const visible = (p) => bounds.contains(ll(p))
-    const priority = (activeLeg < 0 ? route : route.slice(activeLeg, activeLeg + 2))
-      .filter(visible)
-      .map(screen)
+    const priority = (pair ? [route[pair.start], route[pair.end]] : route).filter(visible).map(screen)
     const reserve = (p) => {
       const { x, y } = screen(p),
         r = Math.min(86, p.name.length * 6 + 14)
@@ -209,10 +239,11 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     }
     const plan = new Map()
     route.forEach((p, i) => {
+      if (pair && i !== pair.start && i !== pair.end) return
       const key = p.lat + ',' + p.lon
       if (plan.has(key)) {
         const entry = plan.get(key)
-        if (i === activeLeg || i === activeLeg + 1) {
+        if (i === pair?.end) {
           entry.p = p
           entry.i = i
         }
@@ -223,18 +254,17 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     })
     for (const { p, nums, i } of plan.values()) {
       const name = p.kind === 'hotel' && p.name.length > 9 ? '住宿' : p.name
-      if (activeLeg >= 0 && !nums.some((n) => n === activeLeg + 1 || n === activeLeg + 2)) continue
       const onScreen = visible(p)
       if (onScreen) occupied.push(screen(p))
       marker(
         p,
-        `<div class="map-anchor" data-stops="${nums.map((n) => n - 1).join(' ')}" style="--day:${color}"><b>${p.visited ? icon('Check', 17) : nums.join('·')}</b>${onScreen && (taken.length < (phone() ? 3 : 5) || map.getZoom() >= 15) && reserve(p) ? '<strong>' + esc(name) + '</strong>' : ''}</div>`,
-        (i === activeLeg + 1 && activeLeg >= 0) || focus === p ? 'planned focused' : 'planned',
+        `<div class="map-anchor" data-stops="${nums.map((n) => n - 1).join(' ')}"><b>${p.visited ? icon('Check', 17) : nums.join('·')}</b>${onScreen && (taken.length < (phone() ? 3 : 5) || map.getZoom() >= 15) && reserve(p) ? '<strong>' + esc(name) + '</strong>' : ''}</div>`,
+        i === pair?.end || focus === p ? 'planned focused' : 'planned',
         2200,
         () => onPlace(p, i),
       )
     }
-    if (activeLeg >= 0) return
+    if (pair) return
     const candidates = places.filter((p) => p.kind === 'spot').slice(0, 24)
     for (const p of focus ? [focus, ...candidates] : candidates) {
       if ((p.kind !== 'spot' && p !== focus) || plan.has(p.lat + ',' + p.lon)) continue
@@ -256,45 +286,49 @@ export function createMap(city, onPlace, onBlank, onDrag) {
   }
   let lastStroke
   function paintRoute() {
-    if (activeLeg < 0) lastStroke = null
+    if (!pair) lastStroke = null
     routes.clearLayers()
-    function draw(leg, i) {
-      const detailed = tracing || activeLeg === i
-      const geometry = detailed ? leg.path || streets(route[i], route[i + 1], leg.mode) : null
-      const path = geometry || [ll(route[i]), ll(route[i + 1])]
-      const weight = detailed ? 3 : 1.5
-      const pair = activeLeg === i && !!geometry
-      const stroke = pair ? [i, leg.mode, route[i].id, route[i + 1].id].join(':') : null
-      const style = pair ? { renderer: ink, noClip: true } : {}
+    function draw(leg, i, end = i + 1) {
+      const a = route[i],
+        b = route[end]
+      const detailed = pair ? !pair.straight : tracing || leg.road
+      const geometry = detailed && (leg.path || streets(a, b, leg.mode))
+      if (geometry && !leg.path && (leg.road || pair)) onStreet(leg, i, end, geometry)
+      const path = geometry || [ll(a), ll(b)]
+      const stroke = pair && geometry ? [i, end, leg.mode, a.id, b.id].join(':') : null
+      const weight = geometry ? (pair || tracing ? 3.2 : 2.6) : pair ? 2 : 1.6
+      const style = geometry && !tracing ? { renderer: ink, noClip: !!pair } : {}
       const casing = L.polyline(path, {
         ...style,
         color: 'white',
-        opacity: 0.95,
-        weight: weight + 2.4,
+        opacity: 0.92,
+        weight: weight + 2.2,
         interactive: false,
       }).addTo(routes)
       const line = L.polyline(path, {
         ...style,
-        color,
-        opacity: detailed ? 1 : 0.52,
+        className: geometry ? 'leg-road' : 'leg-line',
+        color: routeColor,
+        opacity: geometry ? 1 : detailed ? 0.42 : pair ? 0.96 : 0.73,
         weight,
-        dashArray: geometry ? null : detailed ? '6 5' : '2 5',
+        dashArray: geometry ? null : detailed ? '2 6' : '5 5',
         interactive: false,
       }).addTo(routes)
-      if (pair && stroke !== lastStroke) {
+      if (geometry && !tracing) line.getElement().dataset.leg = i
+      if (stroke && stroke !== lastStroke) {
         reveal(casing)
         reveal(line)
       }
       lastStroke = stroke
     }
-    if (activeLeg >= 0 && legs[activeLeg]) draw(legs[activeLeg], activeLeg)
-    else legs.forEach(draw)
+    if (pair) draw(pair.leg, pair.start, pair.end)
+    else legs.forEach((leg, i) => draw(leg, i))
   }
   // Leaflet emits dragstart only on an actual drag, unlike movestart on fitBounds/setView.
   map.on('dragstart', onDrag)
   map.on('moveend', () => {
     paintMetro()
-    if (tracing || activeLeg >= 0) paintRoute()
+    if (needsRoads()) paintRoute()
     paintPoints()
   })
   map.on('click', (e) => onBlank(e.latlng))
@@ -303,7 +337,7 @@ export function createMap(city, onPlace, onBlank, onDrag) {
       camera.interrupt()
       focus = null
       folded = true
-      this.show([], [], [], null, null, false, -1, true)
+      this.show({ trace: true })
       return createLayer(map, camera)
     },
     setFolded(value, follow = false) {
@@ -312,15 +346,15 @@ export function createMap(city, onPlace, onBlank, onDrag) {
       if (!follow) return
       camera.shift(L.point(offset()).subtract(before))
     },
-    show(points, path, segments, tint, rail, visible, selectedLeg, trace) {
+    show({ points = [], path = [], segments = [], rail, visible, selection, trace, selecting }) {
+      routeColor = selecting ? choosing : planned
       tracing = trace
       places = points
       route = path
       legs = segments
-      color = tint
       network = rail
       metroVisible = visible
-      activeLeg = selectedLeg ?? -1
+      pair = selection
       paintMetro()
       paintRoute()
       paintPoints()
@@ -328,10 +362,13 @@ export function createMap(city, onPlace, onBlank, onDrag) {
     focus(p) {
       focus = p
       paintPoints()
-      if (p) center(ll(p), Math.max(map.getZoom(), 14.5))
+      if (p) include(p)
     },
+    include,
+    snapshot: camera.view,
+    restore: ({ to, zoom }) => camera.go(to, zoom),
     fit,
-    fitLeg: () => fit(activeLeg),
+    fitLeg: () => fit(pair),
     overview,
     zoom: camera.zoomBy,
     remove() {

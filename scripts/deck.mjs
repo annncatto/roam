@@ -75,7 +75,7 @@ async function desktopTest() {
   await page.waitForSelector('[data-stops~="0"].linked')
   await page.locator('.leg').first().hover()
   const leg = page.locator('.leg').first()
-  assert.equal(await leg.evaluate((el) => getComputedStyle(el).color), 'rgb(35, 75, 224)')
+  assert.equal(await leg.evaluate((el) => getComputedStyle(el).color), 'rgb(28, 29, 35)')
   await leg.click()
   await page.waitForSelector('.pair-nav')
   assert.equal(await page.locator('.stop-line').count(), 2)

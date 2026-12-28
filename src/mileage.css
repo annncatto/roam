@@ -9,8 +9,8 @@
 }
 .view-switch:hover,
 .view-switch[aria-pressed='true'] {
-  color: var(--blue);
-  background: #244cdc09;
+  color: var(--focus);
+  background: #191b200a;
 }
 .stats {
   display: grid;

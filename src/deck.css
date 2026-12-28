@@ -46,7 +46,7 @@
 }
 #card :is(.deck-head, .find) button:hover,
 #card .fold:hover {
-  color: var(--blue);
+  color: var(--focus);
   background: none;
 }
 .deck-title,
@@ -74,7 +74,7 @@
   color: #888f9e;
 }
 .progress button.active {
-  color: var(--blue);
+  color: var(--focus);
 }
 .progress button.active svg {
   width: 22px;
@@ -96,7 +96,7 @@
 }
 #card .actions .primary:hover,
 #body > .primary:hover {
-  background: var(--blue);
+  background: var(--focus);
 }
 #card .actions .primary svg {
   transition: transform 0.17s var(--quick);
@@ -152,7 +152,7 @@
 }
 #card .cal-start span,
 #card .cal-end span {
-  background: var(--blue);
+  background: var(--focus);
   border-radius: 0;
 }
 #card .cal-day:hover:not(:disabled) span {
@@ -212,7 +212,7 @@
   letter-spacing: -0.035em;
 }
 .days .active small {
-  color: var(--day);
+  color: var(--focus);
 }
 #card .deck-head button:focus-visible {
   outline: 1px solid currentColor;
@@ -229,7 +229,7 @@
   width: 19px;
 }
 #card .view-switch[aria-pressed='true'] {
-  color: var(--blue);
+  color: var(--focus);
   background: none;
 }
 #card .stats {
@@ -274,11 +274,11 @@
   width: 32px;
   height: 42px;
   position: relative;
-  color: var(--day);
+  color: var(--accent);
   font: 600 21px/1 var(--narrow);
 }
 .stop-line .seq.visited {
-  color: var(--day);
+  color: var(--focus);
 }
 .stop-line:has(.visited):not(.target) .stop-detail {
   color: #747983;
@@ -299,7 +299,7 @@
 }
 .stop-line .drag:hover {
   background: none;
-  color: var(--day);
+  color: var(--accent);
 }
 .stop-line .stop-detail {
   min-height: 42px;
@@ -348,7 +348,7 @@
   max-width: none;
   justify-content: flex-end;
   line-height: 1.3;
-  color: #757d8b;
+  color: #717681;
   font-size: 12px;
   font-weight: 400;
 }
@@ -363,7 +363,7 @@
   flex: none;
 }
 .stop .leg:is(:hover, :focus-visible) {
-  color: var(--day);
+  color: var(--ink);
 }
 .stop.current {
   display: block;
@@ -531,10 +531,10 @@
 }
 .day-count b {
   font-size: 21px;
-  color: var(--day);
+  color: var(--accent);
 }
 .day-count svg {
-  color: var(--day);
+  color: var(--focus);
   stroke-width: 2.4;
 }
 .day-estimate {
@@ -548,14 +548,14 @@
   margin: 0;
   padding: 0 12px;
   border-radius: 0;
-  background: var(--day);
+  background: var(--accent);
   gap: 5px;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 .day-footer .primary:hover {
-  background: var(--ink);
+  background: #373941;
 }
 .pair-card {
   overflow: auto;
@@ -565,24 +565,43 @@
   padding-right: var(--gutter);
 }
 .pair-meta {
+  margin: 0 var(--gutter) 12px calc(var(--gutter) + 35px);
+  color: var(--focus);
+  font-size: 13px;
+}
+.leg-info {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--day);
-  font-size: 13px;
-  margin: 0 var(--gutter) 12px calc(var(--gutter) + 35px);
 }
-.pair-meta span {
+.leg-info span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.leg-info b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.leg-info small {
+  color: var(--muted);
+}
+.pair-card .stop-detail svg {
+  opacity: 0.62;
 }
 .pair-card .mode-choices {
   margin: 12px var(--gutter) 5px;
   gap: 5px;
 }
 .mode-choices button[aria-pressed='true'] {
-  background: var(--day);
+  background: var(--accent);
+}
+.mode-choices button[data-routed='true'] {
+  background: var(--focus);
+}
+.mode-choices button:not([aria-pressed='true']):hover {
+  color: var(--focus);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 .pair-nav {
   display: grid;
@@ -596,7 +615,7 @@
   min-height: 36px;
 }
 .pair-nav button:hover {
-  color: var(--day);
+  color: var(--accent);
 }
 #planner #openCard {
   background: #171a22;

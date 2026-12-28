@@ -25,26 +25,16 @@
   min-width: 45px;
   gap: 5px;
 }
-#drive button[aria-pressed='true'] {
-  color: #ff3549;
-}
-#drive [data-drive='record'] {
+#drive [data-drive='mark'] {
   background: var(--paper);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 14px;
   padding: 0 15px;
-  clip-path: polygon(0 0, 100% 0, 100% 82%, 92% 100%, 0 100%);
 }
-#drive [data-drive='record'] i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--focus);
-}
-#drive [data-drive='record'] svg {
-  fill: var(--focus);
-  color: var(--focus);
+#drive [data-drive='mark'][aria-pressed='true'] {
+  background: var(--action);
+  color: white;
 }
 #drive [data-drive='history'] {
   gap: 12px;
@@ -59,9 +49,7 @@
 #drive strong {
   font: 600 26px/1 var(--narrow);
 }
-#drive [data-drive='mark'] span {
-  font: 600 16px/1 var(--narrow);
-}
+
 #planner.driving ~ #toast {
   bottom: 134px;
   top: auto;
@@ -100,7 +88,7 @@
     gap: 7px;
     padding: 0 7px;
   }
-  #drive [data-drive='record'] {
+  #drive [data-drive='mark'] {
     padding: 0 11px;
   }
   #drive strong {

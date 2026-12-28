@@ -6,11 +6,11 @@ const land = {
   school: '#eeedf3',
   industrial: '#e8e9ee',
   hospital: '#f1edf2',
-  wood: '#d9d8e6',
-  grass: '#e4e3ed',
-  forest: '#d9d8e6',
-  park: '#e4e3ed',
-  garden: '#e4e3ed',
+  wood: '#dad9de',
+  grass: '#e5e4e7',
+  forest: '#dad9de',
+  park: '#e5e4e7',
+  garden: '#e5e4e7',
   farmland: '#e9e9ef',
   cemetery: '#e0e0eb',
   sand: '#eeeef1',
@@ -90,9 +90,9 @@ function render(canvas, tile, { z, factor, dx, dy }) {
     }
   }
   for (const layer of ['landuse', 'landcover']) each(layer, (f, p, s) => draw(f, s, land[p.class]))
-  each('waterway', (f, p, s) => draw(f, s, '#c2cfeb', 1.8))
+  each('waterway', (f, p, s) => draw(f, s, '#c8cdd7', 1.8))
   each('water', (f, p, s) => {
-    draw(f, s, '#cdd8ef')
+    draw(f, s, '#d3d7df')
     // Ocean polygons extend into a tile buffer, leaving no frame around the tile.
     if (p.class === 'ocean') {
       ctx.strokeStyle = '#545968'

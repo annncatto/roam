@@ -2,7 +2,7 @@
   flex: none;
   padding: 0 3px;
   height: 40px;
-  color: var(--blue);
+  color: var(--focus);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -32,14 +32,14 @@
   cursor: pointer;
   height: 36px;
   text-align: right;
-  color: var(--blue);
+  color: var(--focus);
   font-size: 13px;
 }
 .station-calendar button {
   flex: none;
   height: 36px;
   gap: 5px;
-  color: var(--blue);
+  color: var(--focus);
   font-size: 13px;
 }
 @media (max-width: 365px) {

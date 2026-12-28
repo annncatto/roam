@@ -1,11 +1,12 @@
 import Sortable from 'sortablejs'
 import { createMap } from './city-map'
 import { getPlaces } from './places'
-import { getMetro } from './transit'
-import { initial, build, count, legs, advance, short } from './itinerary'
+import { encodePath } from './leg-path'
+import { getMetro, streetEstimate } from './transit'
+import { initial, build, count, legs, legBetween, setLeg, advance, short } from './itinerary'
 import { setupHTML } from './setup'
 import { bindCalendar } from './calendar'
-import { dayHTML, editStop, routeColor } from './day'
+import { dayHTML, editStop, chooseEndpoint, refreshLeg } from './day'
 import { finder } from './finder'
 import { persist } from './storage'
 import { assignStation, bindDepartures, watchDepartures } from './departure'
@@ -19,7 +20,7 @@ export function openPlanner(city, trip, exit, showTrips) {
   const root = $('#planner')
   root.innerHTML = `<div id="map"></div>
  <div class="citybar">${btn('home', 'ArrowLeft', '返回地球', 'capsule')}<button data-act="overview" class="capsule city-name">${esc(city.name)}${icon('LocateFixed', 18)}</button></div>
- <div class="top-right">${btn('drive', 'CarFront', '自驾记录', 'capsule')}${btn('metro', 'TrainFront', '地铁线路', 'capsule')}${btn('theme', 'Layers', '地图样式', 'capsule')}${btn('trips', 'Luggage', '我的旅行', 'capsule')}</div>
+ <div class="top-right">${btn('drive', 'Flag', '沿途记录', 'capsule')}${btn('metro', 'TrainFront', '地铁线路', 'capsule')}${btn('theme', 'Layers', '地图样式', 'capsule')}${btn('trips', 'Luggage', '我的旅行', 'capsule')}</div>
  <div id="lines" hidden></div>
  <section id="card" class="paper"><div id="body"></div>${btn('fold', 'ChevronUp', '收起', 'round fold')}</section>
  <button id="openCard" data-act="fold" class="capsule" hidden></button>
@@ -30,16 +31,22 @@ export function openPlanner(city, trip, exit, showTrips) {
     chip = $('#openCard'),
     cancelPin = $('#cancelPin')
   let drive,
-    driveTrip,
+    historyView,
     loadingDrive = false,
     stopWatching
   let draftId
   const motion = cardMotion(card)
-  const map = createMap(city, mapPlace, mapClick, () => {
-    if (drive) return drive.unfollow()
-    followCard = false
-    if (planning && !folded && !searchKey && !picking) setFolded(true)
-  })
+  const map = createMap(
+    city,
+    mapPlace,
+    mapClick,
+    () => {
+      if (drive) return
+      followCard = false
+      if (planning && !folded && !searchKey && !picking) setFolded(true)
+    },
+    rememberRoad,
+  )
   let stage = trip ? -1 : 0,
     draft = trip ? structuredClone(trip) : initial(),
     planning = !!trip
@@ -56,7 +63,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     pending = []
   let tracing = false
   let lineIndex = -1,
-    activeLeg = -1
+    pair = null
   const lineBar = $('#lines')
   function displayLines() {
     lineBar.hidden = !rail || !network?.lines.length
@@ -98,17 +105,20 @@ export function openPlanner(city, trip, exit, showTrips) {
     const trace = tracing && planning && !searchKey
     const explore = !planning || !!searchKey || !preview.length
     root.classList.toggle('tracing', trace)
-    root.classList.toggle('pair', activeLeg >= 0)
-    map.show(
-      explore && !picking ? places : [],
-      preview,
+    root.classList.toggle('pair', !!pair)
+    // These states await a choice. Panning, hovering and folding do not change that choice.
+    const selecting = !!(pair || searchKey || !planning)
+    root.classList.toggle('selecting', selecting)
+    map.show({
+      points: explore && !picking ? places : [],
+      path: preview,
       segments,
-      routeColor,
-      overlay,
-      rail,
-      activeLeg,
+      rail: overlay,
+      visible: rail,
+      selection: pair,
       trace,
-    )
+      selecting,
+    })
   }
   let followCard = false,
     listScroll = 0
@@ -118,7 +128,6 @@ export function openPlanner(city, trip, exit, showTrips) {
     card.hidden = folded
     chip.hidden = !folded || !!picking
     cancelPin.hidden = !picking
-    card.style.setProperty('--day', routeColor)
     chip.innerHTML =
       (planning
         ? `<b>D${String(day() + 1).padStart(2, '0')}</b><time>${short(advance(trip.start, day()))}</time>${icon('Route', 16)}${route().length} 站`
@@ -131,14 +140,23 @@ export function openPlanner(city, trip, exit, showTrips) {
   function render() {
     if (drive) return
     const driveButton = $('[data-act=drive]', root)
-    driveButton.hidden = !!(searchKey || picking || (!planning && trip))
-    driveButton.classList.toggle('logged', !!trip?.tracks?.some((t) => t.day === day()))
+    driveButton.hidden = !!(
+      searchKey ||
+      picking ||
+      !planning ||
+      !trip?.tracks?.some((t) => t.day === day())
+    )
     cleanup?.()
     cleanup = null
     drag?.destroy()
     drag = null
     setFolded(folded)
     segments = legs(route(), network)
+    if (pair) {
+      const { start, end, preview } = pair
+      pair.leg = preview ? legBetween(route()[start], route()[end], network, preview) : segments[start]
+      pair.straight = pair.leg.road === false
+    }
     updateMap()
     if (folded) return
     body.onclick = null
@@ -148,8 +166,8 @@ export function openPlanner(city, trip, exit, showTrips) {
       ? 'search'
       : !planning
         ? 'step' + stage
-        : activeLeg >= 0
-          ? 'pair' + activeLeg
+        : pair
+          ? 'pair' + pair.start + '-' + pair.end
           : (tracing ? 'trace' : 'day') + day()
     motion.switchTo(nextView)
     if (searchKey) {
@@ -179,7 +197,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         })
       if (stage === 1) bindDepartures(body, draft)
     } else {
-      body.innerHTML = dayHTML(trip, route(), segments, activeLeg, network, tracing)
+      body.innerHTML = dayHTML(trip, route(), segments, pair, network, tracing)
       const days = $('.days', body),
         active = $('.active', days)
       days.scrollLeft = active.offsetLeft - days.offsetLeft - (days.clientWidth - active.offsetWidth) / 2
@@ -194,28 +212,27 @@ export function openPlanner(city, trip, exit, showTrips) {
       })
     }
   }
-  function save(fit = false) {
+  function save() {
     persist(trip)
     render()
-    if (fit) map.fit()
   }
   function move(from, to) {
     if (from === to) return
-    activeLeg = -1
+    pair = null
     const path = route()
     path.splice(to, 0, path.splice(from, 1)[0])
     save()
   }
   function remove(i) {
-    activeLeg = -1
+    pair = null
     const path = route(),
       [removed] = path.splice(i, 1)
-    save(true)
+    save()
     toast('已移除 ' + removed.name, () => {
       if (dead || !trip.days.includes(path)) return
-      activeLeg = -1
+      pair = null
       path.splice(i, 0, removed)
-      save(true)
+      save()
     })
   }
   function note(i) {
@@ -240,7 +257,7 @@ export function openPlanner(city, trip, exit, showTrips) {
   }
   function choose(p) {
     const key = searchKey
-    activeLeg = -1
+    pair = null
     searchKey = null
     picking = null
     folded = false
@@ -254,7 +271,8 @@ export function openPlanner(city, trip, exit, showTrips) {
       }
       const pos = path.at(-1)?.anchor === 'end' ? path.length - 1 : path.length
       path.splice(pos, 0, { ...p })
-      save(true)
+      save()
+      map.include(p)
       $('.stop:nth-child(' + (pos + 1) + ')', body)?.scrollIntoView({ block: 'nearest' })
     } else {
       assign(key, p)
@@ -364,22 +382,22 @@ export function openPlanner(city, trip, exit, showTrips) {
     planning = true
     stage = -1
     map.focus(null)
-    save(true)
+    save()
     stopWatching = watchDepartures(trip, toast, persist)
   }
   async function startDrive() {
-    if (drive || loadingDrive || picking || searchKey) return
+    if (drive || loadingDrive || picking || searchKey || !planning) return
     loadingDrive = true
     try {
       const { openDrive } = await import('./drive')
-      if (dead || picking || searchKey || (!planning && trip)) return
-      driveTrip = trip || makeTrip()
-      drive = openDrive(root, map, driveTrip)
+      if (dead || picking || searchKey || !planning) return
+      historyView = map.snapshot()
+      drive = openDrive(root, map, trip)
       const back = $('[data-act=home]', root)
       back.title = back.ariaLabel = '返回行程'
     } catch (error) {
       console.error(error)
-      toast('记录工具加载失败')
+      toast('沿途记录加载失败')
     } finally {
       loadingDrive = false
     }
@@ -389,13 +407,9 @@ export function openPlanner(city, trip, exit, showTrips) {
     drive = null
     const back = $('[data-act=home]', root)
     back.title = back.ariaLabel = '返回地球'
-    if (!trip && driveTrip.tracks.length) commit(driveTrip)
-    else {
-      render()
-      if (activeLeg >= 0) map.fitLeg()
-      else map.fit()
-    }
-    driveTrip = null
+    render()
+    map.restore(historyView)
+    historyView = null
   }
   function toggleRail() {
     rail = !rail
@@ -414,55 +428,85 @@ export function openPlanner(city, trip, exit, showTrips) {
     updateMap()
   }
   function clearLeg() {
-    if (activeLeg < 0) return
-    activeLeg = -1
+    if (!pair) return
+    pair = null
     render()
   }
   function exitLeg() {
-    if (activeLeg < 0) return
-    const index = activeLeg + 1
+    if (!pair) return
+    const { origin, index } = pair
     clearLeg()
-    map.fit()
+    map.restore(origin)
     if (!folded) {
       const leg = $('[data-act="leg-' + index + '"]', body)
       leg?.focus({ preventScroll: true })
       leg?.closest('.stop')?.scrollIntoView({ block: 'nearest' })
     }
   }
-  function showLeg(index, mode) {
-    activeLeg = index
+  // Changing endpoints can preview any directed pair without adding a shortcut
+  // to the day's ordered stops or changing its totals.
+  function showLeg(start, end = start + 1) {
+    const origin = pair?.origin || map.snapshot()
+    const index = end === start + 1 ? end : (pair?.index ?? start + 1)
+    pair = { start, end, origin, index, preview: end !== start + 1 ? {} : null }
     map.focus(null)
-    if (mode) {
-      route()[index + 1].mode = mode
-      route()[index + 1].from = route()[index].id
-      persist(trip)
-    }
     render()
-    const group = $('.mode-choices', body)
-    if (!group) return
-    const target = mode
-      ? $('[data-mode="' + mode + '"]', group)
-      : $('[data-act="leg-' + (index + 1) + '"]', body)
-    target.focus({ preventScroll: true })
+    $('[data-act=back]', body)?.focus({ preventScroll: true })
     map.fitLeg()
+  }
+  function selectMode(mode) {
+    if (!pair) return
+    const { start, end, leg, preview } = pair
+    const followRoad = leg.mode !== mode || !leg.road
+    setLeg(route()[start], preview || route()[end], mode, followRoad)
+    if (!preview) persist(trip)
+    render()
+    $('[data-mode="' + mode + '"]', body)?.focus({ preventScroll: true })
+  }
+  function rememberRoad(leg, start, end, path) {
+    if (!planning || dead) return
+    Object.assign(leg, streetEstimate(path, leg.mode))
+    const choice = pair?.preview || route()[end]
+    if (leg.road && choice.mode === leg.mode) {
+      const encoded = encodePath(path)
+      if (encoded && choice.roadPath !== encoded) {
+        choice.roadPath = encoded
+        if (!pair?.preview) persist(trip)
+      }
+    }
+    // The worker can deliver a match after the card has changed or been closed.
+    queueMicrotask(() => {
+      if (
+        dead ||
+        folded ||
+        drive ||
+        !planning ||
+        searchKey ||
+        tracing ||
+        (pair?.leg || segments[start]) !== leg
+      )
+        return
+      refreshLeg(body, route(), segments, pair, start)
+    })
   }
   function onKey(e) {
     if (drive) {
       if (e.key === 'Escape' && !modal.open) leaveDrive()
       return
     }
-    if (modal.open || folded || !planning || searchKey || activeLeg < 0) return
+    if (modal.open || folded || !planning || searchKey || !pair) return
     if (e.key === 'Escape') return exitLeg()
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key))
       return
     e.preventDefault()
     e.stopPropagation()
-    const next = activeLeg + (e.key === 'ArrowLeft' ? -1 : 1)
+    if (pair.preview) return
+    const next = pair.start + (e.key === 'ArrowLeft' ? -1 : 1)
     if (next >= 0 && next < segments.length) showLeg(next)
   }
   document.addEventListener('keydown', onKey)
   function previewStop(event) {
-    if (activeLeg >= 0 || event.pointerType === 'touch') return
+    if (pair || event.pointerType === 'touch') return
     const mapPin = event.target.closest('.map-anchor[data-stops]')
     const source = mapPin || event.target.closest('.stop-line')
     if (!source || source.contains(event.relatedTarget)) return
@@ -585,7 +629,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         break
       case 'view':
         tracing = !tracing
-        activeLeg = -1
+        pair = null
         if (tracing && rail) toggleRail()
         map.focus(null)
         render()
@@ -593,7 +637,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         break
       case 'edit':
         tracing = false
-        activeLeg = -1
+        pair = null
         planning = false
         stage = 0
         draft = structuredClone(trip)
@@ -601,7 +645,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'find':
-        activeLeg = -1
+        pair = null
         searchKey = k
         render()
         break
@@ -615,10 +659,11 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'day':
-        activeLeg = -1
+        pair = null
         trip.day = i
         map.focus(null)
-        save(true)
+        save()
+        if (route().length) map.include(route()[0])
         if (!tracing) $('.stops', body).scrollTop = 0
         break
       case 'note':
@@ -630,11 +675,16 @@ export function openPlanner(city, trip, exit, showTrips) {
         motion.stamp(i)
         break
       case 'leg':
-        if (activeLeg === i - 1) exitLeg()
-        else showLeg(i - 1)
+        showLeg(i - 1)
+        break
+      case 'endpoint':
+        if (pair) chooseEndpoint(route(), pair, i === pair.start, showLeg)
+        break
+      case 'back':
+        exitLeg()
         break
       case 'mode':
-        showLeg(activeLeg, k)
+        selectMode(k)
         break
     }
   }
@@ -674,7 +724,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     map.remove()
     root.onclick = null
     previewEvents.forEach((type) => root.removeEventListener(type, previewStop))
-    root.classList.remove('tracing', 'pair')
+    root.classList.remove('tracing', 'pair', 'selecting')
     root.replaceChildren()
   }
 }

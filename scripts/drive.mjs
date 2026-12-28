@@ -1,172 +1,207 @@
-// URL=http://127.0.0.1:4191/ node scripts/drive.mjs
+// URL=http://127.0.0.1:4207/ node scripts/drive.mjs
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const url = process.env.URL || 'http://127.0.0.1:4191/'
-const path = [
-  [36.061, 120.38],
-  [36.061, 120.3802],
-  [36.0612, 120.3802],
-  [36.0612, 120.3804],
-]
-const position = ([latitude, longitude]) => ({ latitude, longitude, accuracy: 4 })
+const url = process.env.URL || 'http://127.0.0.1:4207/'
+const origin = new URL(url).origin
+const started = Date.parse('2025-05-01T09:00:00Z')
+const old = {
+  id: 'legacy-drive',
+  city: { name: '青岛', en: 'Qingdao', country: '中国', code: 'CN', lat: 36.065, lon: 120.38, zoom: 12 },
+  start: '2025-05-01',
+  end: '2025-05-03',
+  day: 0,
+  hotels: [],
+  arrival: null,
+  departure: null,
+  days: [
+    [{ id: 'park', name: '五四广场', lat: 36.061, lon: 120.38, kind: 'spot', note: '旧日程' }],
+    [],
+    [],
+  ],
+  tracks: [
+    {
+      day: 0,
+      started,
+      ended: null,
+      meters: 180,
+      segments: [
+        [
+          [36.061, 120.38, started],
+          [36.061, 120.381, started + 10000],
+        ],
+        [
+          [36.062, 120.382, started + 200000],
+          [36.062, 120.383, started + 210000],
+        ],
+      ],
+      marks: [{ lat: 36.061, lon: 120.381, at: started + 10000, name: '观景台', note: '沿途留影' }],
+    },
+    {
+      day: 1,
+      started: started + 86400000,
+      ended: started + 86400000,
+      meters: 0,
+      segments: [],
+      marks: [{ lat: 36.062, lon: 120.38, at: started + 86400000, name: '第二天', note: '手动标记' }],
+    },
+  ],
+}
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
-
-async function check(mobile, allowed) {
-  const device = mobile ? 'mobile' : 'desktop'
-  const permission = allowed ? 'granted' : 'denied'
+async function check(mobile) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     isMobile: mobile,
     hasTouch: mobile,
     deviceScaleFactor: mobile ? 2 : 1,
     reducedMotion: 'reduce',
-    geolocation: position(path[0]),
-    permissions: allowed ? ['geolocation'] : [],
+    serviceWorkers: 'block',
+  })
+  // Use local fixtures even when the basemap provider is unavailable.
+  await context.route(/^https?:/, (route) => {
+    const target = new URL(route.request().url())
+    if (target.origin === origin) return route.continue()
+    if (target.hostname !== 'tiles.openfreemap.org') return route.abort()
+    const headers = { 'Access-Control-Allow-Origin': '*' }
+    if (target.pathname === '/planet')
+      return route.fulfill({ headers, json: { tiles: [target.origin + '/empty/{z}/{x}/{y}.pbf'] } })
+    return route.fulfill({ headers, body: Buffer.alloc(0), contentType: 'application/x-protobuf' })
+  })
+  // Detect attempted location access even when the application catches the error.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'geolocation', {
+      get() {
+        sessionStorage.setItem('location-access', 'attempted')
+        throw new Error('Unexpected geolocation request')
+      },
+    })
   })
   const page = await context.newPage()
+  page.setDefaultTimeout(12000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  page.setDefaultTimeout(12000)
   const activate = (selector) => (mobile ? page.tap(selector) : page.click(selector))
-  const act = (action) => activate(`#planner [data-act="${action}"]:visible`)
-  const drive = (action) => activate(`#drive [data-drive="${action}"]:visible`)
+  const act = (key) => activate('#planner [data-act="' + key + '"]:visible')
+  const drive = (key) => activate('#drive [data-drive="' + key + '"]')
+  const trips = () => page.evaluate(() => JSON.parse(localStorage.getItem('roam.trips.v1') || '[]'))
+  const read = async () => (await trips()).find((t) => t.id === old.id)
+  const lines = page.locator('#map path.track-line')
+  const flags = page.locator('#map .track-flag')
   const open = async () => {
     await act('drive')
     await page.locator('#drive').waitFor()
+    await flags.first().waitFor()
+    await page.locator('#map:not(.gliding)').waitFor()
+    assert.equal(await page.locator('[data-drive=record],[data-drive=follow],.track-fix').count(), 0)
   }
-  const getTracks = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('roam.trips.v1') || '[]')[0]?.tracks || [])
-  try {
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
-    const state = await page.evaluate(
-      async () => (await navigator.permissions.query({ name: 'geolocation' })).state,
-    )
-    assert.equal(state, permission)
-    await page.fill('#destination input', '青岛')
-    await page.keyboard.press('Enter')
-    await page.locator('.cal-root').waitFor()
-    // Exercise both entry points on each device.
-    if (mobile !== allowed) for (let i = 0; i < 3; i++) await act('next')
-    await open()
-    await drive('record')
-    if (allowed) {
-      await page.locator('#map .track-fix').waitFor()
-      for (const point of path.slice(1)) {
-        // Chromium supplies real fix timestamps. Keep the simulated drive at road speed.
-        await page.waitForTimeout(1100)
-        await context.setGeolocation(position(point))
-      }
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('#map path.track-line')].some(
-          (line) => line.getTotalLength() > 12,
-        ),
-      )
-      await page.locator('#map:not(.gliding)').waitFor()
-      await drive('mark')
-    } else {
-      await page.locator('#toast').filter({ hasText: '未授权定位' }).waitFor()
-      assert.equal(await page.locator('#map .track-fix').count(), 0)
-      await drive('mark')
-      const { width, height } = page.viewportSize()
-      const x = Math.round(width * 0.57),
-        y = Math.round(height * 0.42)
-      if (mobile) await page.touchscreen.tap(x, y)
-      else await page.mouse.click(x, y)
-    }
-
-    const name = allowed ? '海边停靠' : '手动标记'
-    const note = '傍晚再来看看'
-    await page.locator('#modal[open] input[name=name], #map .track-flag').first().waitFor()
-    if (!(await page.isVisible('#modal[open]'))) await activate('#map .track-flag')
+  const savedTrip = async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await activate('.trips')
+    await activate('#modal .choice[data-i="0"]')
+    await page.locator('.daybar').waitFor()
+  }
+  const noHistory = async () => {
+    assert.equal(await page.locator('#planner [data-act=drive]:visible').count(), 0)
+    assert.equal(await page.locator('#drive').count(), 0)
+  }
+  const saveMark = async (name, note) => {
     await page.fill('#modal input[name=name]', name)
     await page.fill('#modal textarea', note)
     await activate('#modal .primary')
     await page.locator('#modal[open]').waitFor({ state: 'hidden' })
-    await page.locator('#map .track-flag').waitFor()
-    if (allowed) {
-      await drive('record')
-      await page.locator('#map .track-fix').waitFor({ state: 'detached' })
-    }
-    await act('home')
-    await page.locator('#drive').waitFor({ state: 'hidden' })
-    const tracks = await getTracks()
-    assert.equal(tracks.length, 1)
-    const [track] = tracks
-    assert.ok(Number.isFinite(track.ended) && track.ended >= track.started)
-    assert.equal(track.marks.length, 1)
-    const [mark] = track.marks
-    assert.equal(mark.name, name)
-    assert.equal(mark.note, note)
-    assert.ok(Number.isFinite(mark.lat) && Number.isFinite(mark.lon))
-    if (allowed) {
-      assert.equal(track.segments.length, 1)
-      assert.deepEqual(
-        track.segments[0].map((p) => p.slice(0, 2)),
-        path,
-      )
-      assert.deepEqual([mark.lat, mark.lon], path.at(-1))
-      assert.ok(track.meters > 55 && track.meters < 62)
-    } else {
-      assert.deepEqual(track.segments, [])
-      assert.equal(track.meters, 0)
-    }
+  }
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.fill('#destination input', '青岛')
+    await page.keyboard.press('Enter')
+    await page.locator('.cal-root').waitFor()
+    await noHistory()
+    for (let i = 0; i < 3; i++) await act('next')
+    await page.locator('.daybar').waitFor()
+    await noHistory()
+    assert.equal((await trips())[0]?.tracks?.length || 0, 0)
 
-    // Reload the real saved trip. Merely reopening it must not resume GPS.
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await activate('.trips')
-    await activate('#modal .choice')
+    // Seed only this isolated browser context. Never normalize an unfinished
+    // recording or connect the gap between its two segments on opening.
+    await page.evaluate((trip) => localStorage.setItem('roam.trips.v1', JSON.stringify([trip])), old)
+    await savedTrip()
     await open()
-    await page.locator('#map .track-flag').waitFor()
-    assert.equal(await page.locator('#map .track-fix').count(), 0)
-    assert.equal((await page.locator('#map .track-line').count()) > 0, allowed)
+    await lines.nth(1).waitFor({ state: 'attached' })
+    assert.equal(await lines.count(), 2)
+    assert.equal(await lines.first().getAttribute('stroke'), '#ff0025')
+    assert.equal(await flags.count(), 1)
+    assert.deepEqual(await read(), old)
     await activate('#map .track-flag')
-    assert.equal(await page.inputValue('#modal input[name=name]'), name)
-    assert.equal(await page.inputValue('#modal textarea'), note)
-    assert.deepEqual(await getTracks(), tracks)
-    if (allowed && !mobile) {
-      // A sustained loss must split the track, leaving the unobserved gap uncharged.
-      const status = (text) => page.locator('#drive strong').filter({ hasText: text }).waitFor()
-      await activate('#modal [data-act=close]')
-      await context.setGeolocation(position(path[0]))
-      await drive('record')
-      await page.locator('#map .track-fix').waitFor()
-      await page.waitForTimeout(1100)
-      await context.setGeolocation(position(path[1]))
-      await status('76 m') // The first drive and one more 18 m leg.
-      await context.setGeolocation(null)
-      await status('等待定位')
-      await page.waitForTimeout(2200)
-      await context.setGeolocation(position(path[2]))
-      await status('76 m')
-      await page.waitForTimeout(1100)
-      await context.setGeolocation(position(path[3]))
-      await status('94 m')
-      await drive('record')
-      const persisted = await getTracks()
-      assert.equal(persisted.length, 2)
-      assert.deepEqual(persisted[0], track)
-      assert.deepEqual(
-        persisted[1].segments.map((s) => s.map((p) => p.slice(0, 2))),
-        [path.slice(0, 2), path.slice(2)],
-      )
-      assert.ok(persisted[1].meters > 35 && persisted[1].meters < 37)
+    assert.equal(await page.inputValue('#modal input[name=name]'), '观景台')
+    assert.equal(await page.inputValue('#modal textarea'), '沿途留影')
+    await activate('#modal [data-act=close]')
+    await drive('history')
+    await activate('#modal [data-pin="0,0"]')
+    await saveMark('海边停靠', '傍晚再来看')
+    const edited = structuredClone(old)
+    Object.assign(edited.tracks[0].marks[0], { name: '海边停靠', note: '傍晚再来看' })
+    assert.deepEqual(await read(), edited)
+
+    // Dismissing a new marker must not create an empty history entry.
+    const { width, height } = page.viewportSize()
+    for (const commit of [false, true]) {
+      await drive('mark')
+      const x = Math.round(width * 0.65),
+        y = Math.round(height * 0.33)
+      if (mobile) await page.touchscreen.tap(x, y)
+      else await page.mouse.click(x, y)
+      await page.locator('#modal input[name=name]').waitFor()
+      if (commit) await saveMark('旧码头', '手工补记')
+      else {
+        await activate('#modal [data-act=close]')
+        assert.deepEqual(await read(), edited)
+      }
     }
+    assert.equal(await flags.count(), 2)
+    const saved = await read()
+    assert.deepEqual(saved.tracks.slice(0, 2), edited.tracks)
+    assert.equal(saved.tracks.length, 3)
+    const manual = saved.tracks.at(-1)
+    assert.equal(manual.day, 0)
+    assert.equal(manual.started, manual.ended)
+    assert.equal(manual.meters, 0)
+    assert.deepEqual(manual.segments, [])
+    assert.equal(manual.marks[0].name, '旧码头')
+    assert.equal(manual.marks[0].note, '手工补记')
+    assert.ok(Number.isFinite(manual.marks[0].lat) && Number.isFinite(manual.marks[0].lon))
+    await drive('history')
+    await activate('#modal [data-pin="1,0"]')
+    await activate('#modal .drive-note .remove')
+    assert.deepEqual(await read(), edited)
+    await activate('#toast button')
+    assert.deepEqual(await read(), saved)
+    await act('home')
+    await act('day-1')
+    await open()
+    assert.equal(await lines.count(), 0)
+    assert.equal(await flags.count(), 1)
+    assert.equal(await flags.first().getAttribute('aria-label'), '第二天')
+    await act('home')
+    await act('day-2')
+    await noHistory()
+    await act('day-0')
+    await savedTrip()
+    await open()
+    assert.equal(await flags.count(), 2)
+    assert.deepEqual(await read(), saved)
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('location-access')), null)
     assert.deepEqual(errors, [])
-    console.log(device, permission, Math.round(track.meters), 'm, saved marker restored')
-  } catch (error) {
-    console.error(device, permission, errors)
-    throw error
+    console.log(
+      mobile ? 'mobile' : 'desktop',
+      'history and manual markers passed without location access',
+    )
   } finally {
     await context.close()
   }
 }
-
 try {
-  for (const mobile of [false, true]) {
-    await check(mobile, true)
-    await check(mobile, false)
-  }
+  await check(false)
+  await check(true)
 } finally {
   await browser.close()
 }
