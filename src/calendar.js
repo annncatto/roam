@@ -63,7 +63,7 @@ export function calendarHTML(draft) {
   }
   return `<div class="cal-root">
     <div class="cal-fields">${dateField(draft, 'start')}
-      ${icon('ArrowRight', 17)}${dateField(draft, 'end')}
+      <span class="cal-span">${(stamp(draft.end) - stamp(draft.start)) / DAY + 1} 天</span>${dateField(draft, 'end')}
     </div>
     <div class="cal-nav">
       <button type="button" data-cal-step="-1" aria-label="上个月"${current === '1000-01' ? ' disabled' : ''}>${icon('ChevronLeft', 18)}</button>

@@ -1,0 +1,366 @@
+/* The header is also the grab surface. Angled cuts echo the day markers. */
+#planner :is(button, b, time, small, strong, .stats span) {
+  font-variant-numeric: tabular-nums;
+}
+#card {
+  --gutter: 17px;
+  --head: 68px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(4px 5px 0 #191e2930) drop-shadow(0 8px 16px #1b243418);
+}
+#body {
+  padding: 0 var(--gutter) var(--gutter);
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+}
+#body .deck-head,
+#body .find {
+  position: relative;
+  display: flex;
+  margin: 0 calc(-1 * var(--gutter)) 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 53px 0 var(--gutter);
+  color: #f9f8f3;
+  background: #171a22;
+  height: var(--head);
+  gap: 6px;
+}
+.deck-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.deck-head:active {
+  cursor: grabbing;
+}
+.deck-head:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--focus);
+}
+#card .fold {
+  position: absolute;
+  right: 6px;
+  top: calc(var(--head) / 2 - 18px);
+  height: 36px;
+  width: 36px;
+  color: white;
+}
+#card .fold:hover,
+.deck-head .round:hover {
+  background: #ffffff1c;
+}
+.deck-title,
+.progress,
+.days {
+  display: flex;
+  align-items: center;
+}
+.deck-title {
+  gap: 12px;
+  white-space: nowrap;
+}
+.deck-title b {
+  font: 600 42px/1 var(--narrow);
+  letter-spacing: -0.04em;
+  transform: skewX(-8deg);
+}
+.deck-title h2 {
+  font-size: 18px;
+  letter-spacing: 0.05em;
+}
+.progress {
+  gap: 3px;
+}
+.progress button {
+  position: relative;
+  width: 32px;
+  height: 34px;
+  color: #a0a7b4;
+}
+.progress button.active,
+.progress button:hover {
+  color: var(--ink);
+  background: var(--paper);
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+}
+.progress button.past {
+  color: white;
+}
+#card .actions .primary,
+#body > .primary {
+  margin: 6px 0 0;
+  border-radius: 0;
+  padding: 11px 16px;
+  min-height: 43px;
+  background: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+#body > .primary {
+  margin-top: 13px;
+}
+#card .actions .primary:hover,
+#body > .primary:hover {
+  background: var(--blue);
+}
+#card .actions .primary svg {
+  transition: transform 0.16s;
+}
+#card .actions .primary:hover svg {
+  transform: translateX(7px);
+}
+#card .actions .round {
+  margin-top: 6px;
+}
+#card .cal-field {
+  border: 0;
+  background: #ecebe8;
+  border-radius: 0;
+  justify-content: space-around;
+  padding: 0 10px;
+}
+#card .cal-field strong {
+  font: 600 25px/1 var(--narrow);
+  letter-spacing: 0.01em;
+}
+#card .cal-field[aria-pressed='true'] {
+  background: #e3e7f7;
+  box-shadow: inset 0 -2px var(--blue);
+}
+#card .cal-span {
+  font-size: 12px;
+  color: #545965;
+}
+#card .cal-start span,
+#card .cal-end span {
+  background: var(--blue);
+  border-radius: 0;
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+}
+#card .cal-nav {
+  margin: 6px 0;
+}
+#card .cal-day span {
+  transition:
+    background 0.14s,
+    transform 0.18s;
+}
+#card .cal-day:hover:not(:disabled) span {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 0;
+  transform: translateY(-2px);
+}
+#body .find {
+  gap: 7px;
+  padding-left: 8px;
+}
+#body .find input::placeholder {
+  color: #bbbfc9;
+}
+#body .find .round {
+  color: white;
+  background: none;
+}
+#body .find .round:hover {
+  background: #ffffff1c;
+}
+#body .daybar {
+  gap: 4px;
+  padding-left: 10px;
+  margin-bottom: 10px;
+}
+.days {
+  touch-action: pan-x;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  flex: 1;
+  gap: 1px;
+  scrollbar-width: none;
+}
+.days button {
+  flex: 0 0 calc((100% - 2px) / 3);
+  flex-direction: column;
+  gap: 2px;
+  height: 52px;
+  color: #b5b9c2;
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0% 100%);
+}
+.days b,
+.days i {
+  font: 600 25px/1 var(--narrow);
+}
+.days b {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  transform: skewX(-7deg);
+}
+.days i {
+  font-size: 16px;
+}
+.days small {
+  font: 10px var(--mono);
+  color: inherit;
+}
+.days button:hover {
+  background: #343741;
+  color: white;
+}
+.days button.active {
+  background: var(--paper);
+  color: var(--ink);
+}
+#card .view-switch {
+  height: 44px;
+  min-width: 36px;
+}
+#card .view-switch:hover,
+#card .view-switch[aria-pressed='true'] {
+  color: white;
+  background: #ffffff1b;
+}
+#card .deck-head button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -4px;
+}
+#card .stats {
+  border: 0;
+  padding: 8px 0 3px;
+}
+#card .stats b {
+  font-size: 41px;
+  letter-spacing: -0.03em;
+}
+.stop-line .seq {
+  width: 25px;
+  height: 25px;
+  background: #e2e7f8;
+  color: var(--blue);
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+}
+.stop-line .seq.visited {
+  background: var(--blue);
+  color: #fff;
+}
+.stop-line .seq.focused,
+.stop-line .seq:hover,
+.stop-line.linked .seq {
+  background: var(--focus);
+  color: white;
+}
+.stop-line.linked .stop-detail {
+  transform: translateX(4px);
+}
+#card .mode-choices {
+  animation: rise 0.21s ease-out;
+}
+#planner #openCard {
+  background: #171a22;
+  color: #fff;
+  border: 0;
+  box-shadow: 4px 4px 0 #131b2933;
+  border-left: 4px solid var(--focus);
+}
+body:not(.depart) #planner:not([hidden]) #card {
+  animation: open-deck 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes open-deck {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+    clip-path: inset(0 0 92% 0);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0.25;
+    transform: translateY(-5px);
+  }
+}
+@media (max-width: 700px) {
+  #card {
+    --gutter: 14px;
+    --head: 59px;
+  }
+  .deck-title b {
+    font-size: 35px;
+  }
+  .deck-title h2 {
+    font-size: 16px;
+  }
+  .progress button {
+    width: 28px;
+  }
+  #body .daybar {
+    padding-right: 46px;
+  }
+  .days button {
+    height: 46px;
+  }
+  .days b {
+    font-size: 22px;
+  }
+  #body .deck-head,
+  #body .find {
+    margin-bottom: 9px;
+  }
+  #card .stops {
+    margin-top: 4px;
+  }
+  #body > .primary {
+    margin-top: 7px;
+  }
+  #card .actions {
+    margin-top: 4px;
+  }
+}
+@media (max-width: 365px) {
+  #card .deck-title {
+    gap: 5px;
+  }
+  #card .deck-title b {
+    font-size: 28px;
+  }
+  #card .deck-title h2 {
+    font-size: 14px;
+  }
+  .progress {
+    gap: 0;
+  }
+  #card .stats b {
+    font-size: 34px;
+  }
+}
+@media (max-height: 520px) {
+  #card {
+    --head: 52px;
+    --gutter: 10px;
+  }
+  #body .deck-head,
+  #body .find {
+    margin-bottom: 6px;
+  }
+  #card .actions,
+  #card .stops {
+    margin-top: 0;
+  }
+  #body > .primary {
+    margin-top: 6px;
+  }
+}

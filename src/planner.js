@@ -11,6 +11,8 @@ import { persist } from './storage'
 import { $, btn, esc, icon, modal, dialog, toast } from './ui'
 import { themePicker } from './theme'
 import './planner.css'
+import { cardMotion } from './card-motion'
+import './deck.css'
 
 export function openPlanner(city, trip, exit, showTrips) {
   const root = $('#planner')
@@ -26,7 +28,9 @@ export function openPlanner(city, trip, exit, showTrips) {
     body = $('#body'),
     chip = $('#openCard'),
     cancelPin = $('#cancelPin')
+  const motion = cardMotion(card)
   const map = createMap(city, mapPlace, mapClick, () => {
+    followCard = false
     if (planning && !folded && !searchKey && !picking) setFolded(true)
   })
   let stage = trip ? -1 : 0,
@@ -76,6 +80,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     const selected = network?.lines[lineIndex]
     const overlay = selected
       ? {
+          selected: true,
           lines: [selected],
           stations: network.stations
             .filter((s) => s.lines.includes(selected.id))
@@ -97,9 +102,10 @@ export function openPlanner(city, trip, exit, showTrips) {
       trace,
     )
   }
-  function setFolded(value) {
+  let followCard = false
+  function setFolded(value, follow = false) {
     folded = value
-    map.setFolded(value)
+    map.setFolded(value, follow)
     card.hidden = folded
     chip.hidden = !folded || !!picking
     cancelPin.hidden = !picking
@@ -124,6 +130,12 @@ export function openPlanner(city, trip, exit, showTrips) {
     if (folded) return
     body.onclick = null
     const scroll = $('.stops', body)?.scrollTop || 0
+    const nextView = searchKey
+      ? 'search'
+      : !planning
+        ? 'step' + stage
+        : (tracing ? 'trace' : 'day') + day()
+    motion.switchTo(nextView)
     if (searchKey) {
       const kind = searchKey === 'spot' ? 'all' : searchKey.startsWith('hotel') ? 'hotel' : 'station'
       cleanup = finder(
@@ -364,16 +376,21 @@ export function openPlanner(city, trip, exit, showTrips) {
   document.addEventListener('keydown', onKey)
   function previewStop(event) {
     if (activeLeg >= 0 || event.pointerType === 'touch') return
-    const row = event.target.closest('.stop-line')
+    const mapPin = event.target.closest('.map-anchor[data-stops]')
+    const source = mapPin || event.target.closest('.stop-line')
+    if (!source || source.contains(event.relatedTarget)) return
+    const row = mapPin
+      ? body.querySelector('[data-stop="' + mapPin.dataset.stops.split(' ')[0] + '"]')
+      : source
     if (!row) return
-    const marker = root.querySelector('[data-stops~="' + row.dataset.stop + '"]')
+    const marker = mapPin || root.querySelector('[data-stops~="' + row.dataset.stop + '"]')
     if (!marker) return
     const on = event.type === 'pointerover' || event.type === 'focusin'
     marker.classList.toggle('linked', on)
     row.classList.toggle('linked', on)
   }
   const previewEvents = ['pointerover', 'pointerout', 'focusin', 'focusout']
-  previewEvents.forEach((type) => card.addEventListener(type, previewStop))
+  previewEvents.forEach((type) => root.addEventListener(type, previewStop))
   root.onclick = (e) => {
     const b = e.target.closest('button[data-act]')
     if (!b) return
@@ -435,14 +452,13 @@ export function openPlanner(city, trip, exit, showTrips) {
         break
       case 'fold':
         if (folded) {
-          if (searchKey && cleanup) setFolded(false)
-          else {
-            folded = false
-            render()
-          }
+          setFolded(false, followCard)
+          followCard = false
+          if (!searchKey || !cleanup) render()
           $('.fold', card).focus({ preventScroll: true })
         } else {
-          setFolded(true)
+          followCard = true
+          setFolded(true, true)
           chip.focus({ preventScroll: true })
         }
         break
@@ -515,6 +531,7 @@ export function openPlanner(city, trip, exit, showTrips) {
       case 'visit':
         route()[i].visited = !route()[i].visited
         save()
+        motion.stamp(i)
         break
       case 'leg':
         if (activeLeg === i - 1) exitLeg()
@@ -548,13 +565,14 @@ export function openPlanner(city, trip, exit, showTrips) {
   })
   return () => {
     dead = true
+    motion.remove()
     document.removeEventListener('keydown', onKey)
     $('#toast').hidden = true
     cleanup?.()
     drag?.destroy()
     map.remove()
     root.onclick = null
-    previewEvents.forEach((type) => card.removeEventListener(type, previewStop))
+    previewEvents.forEach((type) => root.removeEventListener(type, previewStop))
     root.classList.remove('tracing', 'pair')
     root.replaceChildren()
   }

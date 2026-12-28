@@ -36,8 +36,10 @@ export function setupHTML(draft, step, editing) {
           : '') +
         `<button class="link" data-act="split">${icon(draft.split ? 'Minus' : 'Plus', 16)}${draft.split ? '全程同住' : '分晚选酒店'}</button>`
   }
-  return `<div class="progress">${['CalendarDays', 'TrainFront', 'BedDouble'].map((i, n) => `<button title="${titles[n]}" data-act="step-${n}" class="${n === step ? 'active' : n < step ? 'past' : ''}">${icon(n < step ? 'Check' : i, 17)}</button>`).join('')}</div>
- <div class="row subtitle"><h2>${titles[step]}</h2>${!step ? `<small>${count(draft)} 天</small>` : ''}</div>
+  return `<header class="deck-head">
+    <div class="deck-title"><b>0${step + 1}</b><h2>${titles[step]}</h2></div>
+    <div class="progress">${['CalendarDays', 'TrainFront', 'BedDouble'].map((i, n) => `<button aria-label="${titles[n]}" title="${titles[n]}" data-act="step-${n}" class="${n === step ? 'active' : n < step ? 'past' : ''}">${icon(n < step ? 'Check' : i, 17)}</button>`).join('')}</div>
+  </header>
  <div class="setup-body">${content}</div>
- <div class="row actions">${step ? btn('previous', 'ChevronLeft', '上一步') : editing ? '<button class="cancel" data-act="cancel">取消</button>' : ''}<button class="primary" data-act="next">${step === 2 ? (editing ? '保存' : '开始规划') : '下一步'}${icon('ArrowRight', 19)}</button></div>`
+ <div class="row actions">${step ? btn('previous', 'ChevronLeft', '上一步') : editing ? '<button class="cancel" data-act="cancel">取消</button>' : ''}<button class="primary" data-act="next">${step === 2 ? (editing ? '保存' : '开始规划') : '下一步'}${icon('ArrowRight', 20)}</button></div>`
 }

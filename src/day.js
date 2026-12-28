@@ -7,7 +7,7 @@ export function dayHTML(trip, route, segments, activeLeg, network, tracing) {
   const days = trip.days
     .map(
       (_, i) =>
-        `<button data-act="day-${i}" class="${i === trip.day ? 'active' : ''}">D${String(i + 1).padStart(2, '0')}<small>${short(advance(trip.start, i))}</small></button>`,
+        `<button data-act="day-${i}" class="${i === trip.day ? 'active' : ''}" aria-pressed="${i === trip.day}"><b><i>D</i>${String(i + 1).padStart(2, '0')}</b><small>${short(advance(trip.start, i))}</small></button>`,
     )
     .join('')
   const rows = tracing
@@ -17,14 +17,14 @@ export function dayHTML(trip, route, segments, activeLeg, network, tracing) {
           const leg = segments[i - 1]
           const active = activeLeg === i - 1 && !!leg
           const anchor = p.anchor === 'start' ? '出发' : p.anchor === 'end' ? '到达' : ''
-          return `<div class="stop">${leg?.minutes ? `<button class="leg" data-act="leg-${i}" aria-expanded="${active}">${icon(modes[leg.mode][0], 14)}<span>${esc(leg.label || modes[leg.mode][1])}</span>· ${distance(leg.km)} · 约 ${leg.minutes} 分钟${icon('ChevronDown', 13)}</button>` : ''}
+          return `<div class="stop${active ? ' selected' : ''}">${leg?.minutes ? `<button class="leg" data-act="leg-${i}" aria-expanded="${active}">${icon(modes[leg.mode][0], 14)}<span>${esc(leg.label || modes[leg.mode][1])}</span>· ${distance(leg.km)} · 约 ${leg.minutes} 分钟${icon('ChevronDown', 13)}</button>` : ''}
  ${active ? modeChoices(route[i - 1], p, leg.mode, network) : ''}
  <div class="row stop-line" data-stop="${i}"><button class="seq ${active ? 'focused' : ''} ${p.visited ? 'visited' : ''}" data-act="visit-${i}" title="${p.visited ? '取消打卡' : '打卡'}" aria-label="${p.visited ? '取消打卡' : '打卡'}">${p.visited ? icon('Check', 17) : i + 1}</button>
  <button class="stop-detail" aria-label="${esc(p.name)}，旅行记录" data-act="note-${i}"><span>${esc(p.name)}</span>${p.note ? '<small>' + esc(p.note) + '</small>' : anchor && !leg?.minutes && i ? '<small>' + anchor + '</small>' : ''}${icon('NotebookPen', 15)}</button>
  ${btn('drag-' + i, 'GripVertical', '调整顺序', 'round drag')}</div></div>`
         })
         .join('')
-  return `<div class="row daybar"><div class="days">${days}</div>${segments.length || tracing ? viewButton(tracing) : ''}${btn('edit', 'CalendarDays', '编辑旅行')}</div>
+  return `<header class="row daybar deck-head"><div class="days">${days}</div>${segments.length || tracing ? viewButton(tracing) : ''}${btn('edit', 'CalendarDays', '编辑旅行')}</header>
  ${tracing ? mileage(segments) : `<div class="stops">${rows}</div>`}
  <button data-act="find-spot" class="primary">${icon('Plus')}添加地点</button>`
 }
