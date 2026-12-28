@@ -1,4 +1,5 @@
-import { estimate } from './transit.js'
+import { decodePath } from './leg-path.js'
+import { estimate, streetEstimate } from './transit.js'
 const DAY = 86400000
 export const advance = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10)
 export const count = ({ start, end }) =>
@@ -74,7 +75,7 @@ export function build(city, draft, previous) {
 }
 export const modes = {
   walk: ['Footprints', '步行'],
-  car: ['CarFront', '打车'],
+  car: ['CarFront', '驾车'],
   metro: ['TrainFront', '地铁'],
 }
 export function options(a, b, network) {
@@ -82,16 +83,32 @@ export function options(a, b, network) {
     .map((mode) => ({ mode, ...estimate(a, b, mode, network) }))
     .filter((x) => x.mode !== 'metro' || x.minutes > 0)
 }
+// Each choice belongs to an ordered pair, never to a position in the list.
+export function legBetween(a, b, network, choice = b) {
+  const opts = options(a, b, network)
+  const [walk, car, metro] = opts
+  const matches = choice.from === a.id
+  const leg =
+    (matches && opts.find((o) => o.mode === choice.mode)) ||
+    (walk.minutes <= 20 ? walk : metro && metro.minutes <= car.minutes + 13 ? metro : car)
+  if (matches && choice.road === false) leg.road = false
+  if (matches && choice.road === true) {
+    leg.road = true
+    if (choice.roadPath && choice.mode === leg.mode && leg.mode !== 'metro' && !leg.path) {
+      const path = decodePath(choice.roadPath, a, b)
+      if (path) Object.assign(leg, streetEstimate(path, leg.mode))
+    }
+  }
+  return leg
+}
+export function setLeg(a, choice, mode, road) {
+  if (!road || choice.from !== a.id || choice.mode !== mode) delete choice.roadPath
+  choice.from = a.id
+  choice.mode = mode
+  choice.road = road
+}
 export function legs(route, network) {
-  return route.slice(1).map((b, i) => {
-    const a = route[i],
-      opts = options(a, b, network)
-    const [walk, car, metro] = opts
-    return (
-      opts.find((o) => o.mode === b.mode && b.from === a.id) ||
-      (walk.minutes <= 20 ? walk : metro && metro.minutes <= car.minutes + 13 ? metro : car)
-    )
-  })
+  return route.slice(1).map((b, i) => legBetween(route[i], b, network))
 }
 
 // Add unrounded distances so that changing the display precision never changes a trip total.

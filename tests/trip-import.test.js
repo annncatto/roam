@@ -45,3 +45,38 @@ test('Reject inconsistent days and coordinates and discard unknown stop data', (
   const [stop] = importTrip({ ...base, days: [[malformed], []] }, true).days[0]
   for (const k of ['mode', 'anchor', 'note', 'time', 'remind', 'extra']) assert.equal(stop[k], undefined)
 })
+
+test('Chosen roads survive backup and public sharing for their original directed pair only', async () => {
+  const { legBetween, setLeg } = await import('../src/itinerary.js')
+  const { encodePath } = await import('../src/leg-path.js')
+  const { publication, decode } = await import('../src/public-routes.js')
+  const to = { id: 'park', name: '公园', lat: 34.99, lon: 135.77 }
+  const other = { id: 'hill', name: '山', lat: 35.01, lon: 135.79 }
+  setLeg(arrival, to, 'car', true)
+  to.roadPath = encodePath([
+    [34.98, 135.76],
+    [34.98, 135.77],
+    [34.99, 135.77],
+  ])
+  const trip = { ...base, days: [[arrival, to], []] }
+  const publish = async (t) => (await decode({ ...(await publication(t)), number: 1 })).trip
+  for (const source of [trip, await publish(trip)]) {
+    const [a, b] = importTrip(source, true).days[0]
+    const leg = legBetween(a, b)
+    assert.equal(leg.road, true)
+    assert.deepEqual(leg.path[1], [34.98, 135.77])
+    assert.equal(legBetween(other, b).road, undefined)
+    setLeg(a, b, 'walk', true)
+    assert.equal(b.roadPath, undefined)
+    assert.equal(legBetween(a, b).mode, 'walk')
+    setLeg(a, b, 'walk', false)
+    assert.equal(legBetween(a, b).road, false)
+  }
+  const rearranged = await publish({ ...trip, days: [[other, to], []] })
+  assert.equal(rearranged.days[0][1].roadPath, undefined)
+  const invalid = importTrip(
+    { ...trip, days: [[arrival, { ...to, roadPath: 'not a route' }], []] },
+    true,
+  )
+  assert.equal(invalid.days[0][1].roadPath, undefined)
+})

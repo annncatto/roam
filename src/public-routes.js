@@ -65,6 +65,19 @@ function summary(trip, city) {
 // integer offsets within each continuous segment. Leave higher precision imports
 // untouched so a round trip never changes them.
 function compact(trip) {
+  // A route may have been rearranged since the user picked its street path.
+  // Never include the coordinates of an old origin in a published trip.
+  trip = {
+    ...trip,
+    days: trip.days.map((day) =>
+      day.map((stop, i) => {
+        if (!stop.roadPath || (stop.road && stop.from === day[i - 1]?.id)) return stop
+        const { roadPath, ...current } = stop
+        return current
+      }),
+    ),
+  }
+
   if (!trip.tracks?.length) return trip
   const tracks = trip.tracks.map((track) => {
     const paths = []

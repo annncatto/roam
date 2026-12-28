@@ -186,9 +186,25 @@ function vectorLayer(map, fallback) {
     pump()
   }
 
-  source ??= fetch('https://tiles.openfreemap.org/planet', { signal: AbortSignal.timeout(7500) })
-    .then((r) => r.json())
-    .then((x) => x.tiles[0])
+  // A single transient CDN error would otherwise replace the whole map
+  // with raster tiles and take the local road graph with it.
+  async function readVector(url, signal, metadata = false) {
+    for (let retry = 0; ; retry++) {
+      signal.throwIfAborted()
+      let response
+      try {
+        response = await fetch(url, { signal })
+        if (response.ok) return await (metadata ? response.json() : response.arrayBuffer())
+      } catch (error) {
+        if (retry || signal.aborted) throw error
+      }
+      if (retry || (response && response.status < 500)) throw Error('Vector source unavailable')
+      await new Promise((resolve) => setTimeout(resolve, 220))
+    }
+  }
+  source ??= readVector('https://tiles.openfreemap.org/planet', AbortSignal.timeout(7500), true).then(
+    (x) => x.tiles[0],
+  )
 
   function request(key, coords) {
     const controller = new AbortController()
@@ -211,13 +227,10 @@ function vectorLayer(map, fallback) {
           tile.resume = null
         }
         if (controller.signal.aborted) throw controller.signal.reason
-        return fetch(L.Util.template(url, coords), {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-        })
-      })
-      .then((r) => {
-        if (!r.ok) throw Error()
-        return r.arrayBuffer()
+        return readVector(
+          L.Util.template(url, coords),
+          AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        )
       })
       .then((bytes) => {
         if (controller.signal.aborted) return
@@ -347,14 +360,19 @@ export function basemap(map, refresh) {
     fallback()
     return () => null
   }
+  // Keep successful matches for this map even if later tiles or the
+  // routing worker fail. They are independent of the current graph.
+  const recent = new Map()
   map.once('unload', () => {
     dead = true
+    recent.clear()
   })
   layer.addTo(map)
   // One worker per open map. A redraw asks for all its legs synchronously,
   // so send them together and only include bytes for newly visible tiles.
   let worker,
     generation = 0,
+    sourceZoom = 0,
     moving = false,
     busy = false,
     disabled = false
@@ -363,7 +381,6 @@ export function basemap(map, refresh) {
     sent = new Set(),
     jobs = []
   const paths = new Map()
-  const recent = new Map()
   function syncTiles() {
     // Multiple display tiles share a single source. Reordering children after a
     // pan must not rebuild the graph or resend the same street data.
@@ -372,6 +389,9 @@ export function basemap(map, refresh) {
       if (current && el.roads?.z >= 11) unique.add(el.roads)
     if (visible.length === unique.size && visible.every((t) => unique.has(t))) return
     visible = [...unique]
+    // Match streetPath's graph resolution, not the display zoom. All
+    // overzoomed views use the same z14 source streets.
+    sourceZoom = visible.reduce((z, tile) => Math.max(z, tile.z), 0)
     generation++
     jobs = []
     paths.clear()
@@ -411,13 +431,13 @@ export function basemap(map, refresh) {
     bounds = []
     jobs = []
     paths.clear()
-    recent.clear()
     sent.clear()
   }
   layer.once('remove', dispose)
 
   function unavailable(event) {
     event?.preventDefault()
+    if (event && event.target !== worker) return
     dispose()
     if (!dead && !moving) refresh()
   }
@@ -431,13 +451,17 @@ export function basemap(map, refresh) {
         worker.onmessage = ({ data }) => {
           if (disabled || dead || data.generation !== generation) return
           busy = false
+          let improved = false
           for (const [key, path] of data.results) {
+            if (!path?.length || recent.get(key)?.z >= sourceZoom) continue
             paths.set(key, path)
-            if (path) recent.set(key, path)
+            recent.delete(key)
+            recent.set(key, { z: sourceZoom, path })
+            improved = true
           }
           while (recent.size > 128) recent.delete(recent.keys().next().value)
           flush()
-          if (!moving && !layer.isLoading() && data.results.some(([, path]) => path)) refresh()
+          if (improved && !moving && !layer.isLoading()) refresh()
         }
       }
       const message = { generation, jobs }
@@ -455,14 +479,20 @@ export function basemap(map, refresh) {
   }
 
   return (from, to, mode) => {
-    if (dead || disabled || mode === 'metro') return null
+    if (mode === 'metro') return null
     const key = [mode, from.lat, from.lon, to.lat, to.lon].join(',')
-    // Keep the last matched geometry when zooming into the middle of a route.
-    // Both endpoints need streets within the 250 m snap radius used by roads.js.
-    const last = recent.get(key) || null
-    if (moving || layer.isLoading() || !visible.length) return last
+    const match = recent.get(key)
+    if (match) {
+      // Refresh recency and keep the same geometry across pans and zoom-outs.
+      recent.delete(key)
+      recent.set(key, match)
+      if (match.z >= sourceZoom) return match.path
+    }
+    const last = match?.path || null
+    if (dead || disabled || moving || layer.isLoading() || !visible.length) return last
     if (paths.has(key)) return paths.get(key) || last
     paths.set(key, null)
+    // Both endpoints need streets within the 250 m snap radius used by roads.js.
     for (const p of [from, to]) {
       const area = L.latLng(p.lat, p.lon).toBounds(500)
       if (!bounds.some((tile) => tile.intersects(area))) return last

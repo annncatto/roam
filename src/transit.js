@@ -287,6 +287,20 @@ function ride(a, b, metro, graph) {
   return { km: pathKm(path), minutes: minutes(total), label: lineNames.join(' → '), path }
 }
 
+function roadMinutes(distance, mode, duration) {
+  // Estimate central-city driving at 26 km/h, longer stretches at 52 km/h.
+  const driveTime = ((Math.min(distance, 12) + distance) * 60) / 52
+  const time =
+    mode === 'walk' ? duration || (distance * 60) / 4.6 : 5 + (duration ? duration * 1.25 : driveTime)
+  return minutes(time)
+}
+
+export function streetEstimate(path, mode) {
+  if (!Array.isArray(path) || path.length < 2 || (mode !== 'walk' && mode !== 'car')) return null
+  const distance = pathKm(path)
+  return { km: distance, minutes: distance < 0.01 ? 0 : roadMinutes(distance, mode), path }
+}
+
 export function estimate(a, b, mode, metro) {
   const direct = km(a, b)
   if (direct < 0.01) return { km: 0, minutes: 0, label: '', path: null }
@@ -301,9 +315,10 @@ export function estimate(a, b, mode, metro) {
   const path = geometry ? [cell(a), ...(reverse ? geometry.slice().reverse() : geometry), cell(b)] : null
   // Without a route, use the same detour factor for travel time and distance.
   const modeledKm = distance || direct * (mode === 'walk' ? 1.24 : 1.35)
-  // Estimate central-city driving at 26 km/h, longer stretches at 52 km/h.
-  const driveTime = ((Math.min(modeledKm, 12) + modeledKm) * 60) / 52
-  const time =
-    mode === 'walk' ? duration || (modeledKm * 60) / 4.6 : 5 + (duration ? duration * 1.25 : driveTime)
-  return { km: path ? pathKm(path) : modeledKm, minutes: minutes(time), label: '', path }
+  return {
+    km: path ? pathKm(path) : modeledKm,
+    minutes: roadMinutes(modeledKm, mode, duration),
+    label: '',
+    path,
+  }
 }

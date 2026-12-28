@@ -1,3 +1,4 @@
+import { decodePath } from './leg-path.js'
 import { cleanTracks } from './track.js'
 import { validTime, leads } from './departure.js'
 
@@ -14,7 +15,7 @@ function coordinates(p) {
     throw Error()
   return { name: text(p.name), lat: p.lat, lon: p.lon }
 }
-function stop(p) {
+function stop(p, i, list) {
   const item = {
     ...coordinates(p),
     id: text(p.id, 256) || (Number.isSafeInteger(p.id) ? String(p.id) : crypto.randomUUID()),
@@ -27,6 +28,19 @@ function stop(p) {
   if (['walk', 'car', 'metro'].includes(p.mode) && text(p.from, 256)) {
     item.mode = p.mode
     item.from = text(p.from, 256)
+    if (p.road === false) item.road = false
+    if (p.road === true) {
+      item.road = true
+      const a = list?.[i - 1]
+      if (
+        a &&
+        item.mode !== 'metro' &&
+        String(a.id) === item.from &&
+        p.roadPath &&
+        decodePath(p.roadPath, a, item)
+      )
+        item.roadPath = p.roadPath
+    }
   }
   if (validTime(p.time)) {
     item.time = p.time
