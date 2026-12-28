@@ -5,7 +5,7 @@ export function dayHTML(trip, route, segments) {
   const days = trip.days
     .map(
       (_, i) =>
-        `<button data-act="day-${i}" style="--tint:${colors[i % colors.length]}" class="${i === trip.day ? 'active' : ''}">D${i + 1}<small>${short(advance(trip.start, i))}</small></button>`,
+        `<button data-act="day-${i}" style="--tint:${colors[i % colors.length]}" class="${i === trip.day ? 'active' : ''}">D${String(i + 1).padStart(2, '0')}<small>${short(advance(trip.start, i))}</small></button>`,
     )
     .join('')
   const rows = route

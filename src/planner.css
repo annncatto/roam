@@ -21,7 +21,7 @@
 #cancelPin {
   position: absolute;
   display: flex;
-  gap: 12px;
+  gap: 6px;
   left: var(--pad);
   top: var(--top);
 }
@@ -33,8 +33,9 @@
   height: 47px;
   padding: 0;
   width: 47px;
-  border-radius: 17px;
-  box-shadow: 0 3px 0 var(--ink);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+  background: var(--paper);
 }
 #planner .zoom {
   height: auto;
@@ -45,7 +46,7 @@
   width: auto !important;
   max-width: 42vw;
   overflow: hidden;
-  font-size: 18px;
+  font-size: 17px;
   padding: 0 17px !important;
 }
 #planner .city-name svg {
@@ -91,7 +92,7 @@
   position: absolute;
   top: 14px;
   right: 14px;
-  background: #ecf0f3;
+  background: transparent;
 }
 .progress {
   display: flex;
@@ -103,8 +104,8 @@
   width: 33px;
   height: 33px;
   color: #758092;
-  background: #edf0f4;
-  border-radius: 11px;
+  background: #f4f4f1;
+  border-radius: 3px;
 }
 .progress button.active,
 .progress button:hover {
@@ -121,7 +122,7 @@
 }
 #card .subtitle small {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 500;
 }
 .setup-body {
   max-height: 52dvh;
@@ -141,7 +142,7 @@
   width: 42px;
   height: 42px;
   background: #f0f1f3;
-  border-radius: 14px;
+  border-radius: 3px;
 }
 .actions .round:hover {
   background: #dce3ef;
@@ -153,7 +154,7 @@
   display: flex;
   align-items: center;
   background: #eff2f5;
-  border-radius: 14px;
+  border-radius: 3px;
   padding-right: 5px;
   margin: 0 0 10px;
 }
@@ -258,21 +259,21 @@
   scroll-snap-type: x proximity;
 }
 .days button {
-  border-radius: 13px;
+  border-radius: 3px;
   flex: 0 0 59px;
   flex-direction: column;
   gap: 0;
   padding: 7px 0;
-  background: #f0f2f5;
-  font: 700 18px/1.3 Fredoka;
+  background: transparent;
+  font: 600 23px/1.05 var(--narrow);
   scroll-snap-align: start;
 }
 .days button small {
-  font: 600 12px/1.4 sans-serif;
+  font: 400 11px/1.6 var(--mono);
 }
 .days .active,
 .days button:hover {
-  background: var(--tint);
+  background: var(--ink);
   color: white;
 }
 .days .active small,
@@ -293,7 +294,7 @@
   left: 14px;
   top: -6px;
   height: 38px;
-  border-left: 2px dashed #cbd1d6;
+  border-left: 1px solid #d4d6d4;
   pointer-events: none;
 }
 .stop-line {
@@ -301,16 +302,17 @@
 }
 .seq {
   border-radius: 50%;
-  background: var(--day);
-  color: white;
+  color: var(--day);
+  background: #f0f2fc;
   width: 30px;
   height: 30px;
   flex: none;
-  font: 700 16px Fredoka;
+  font: 400 14px var(--mono);
 }
 .seq:hover,
 .seq.visited {
-  background: #08a174;
+  background: #128273;
+  color: white;
 }
 .stop-detail {
   padding: 8px 3px;
@@ -321,7 +323,7 @@
 }
 .stop-line .round {
   width: 29px;
-  color: #8491a1;
+  color: #909897;
 }
 .stop-line .round svg {
   width: 17px;
@@ -338,11 +340,11 @@
   gap: 5px;
   font-size: 12px;
   font-weight: 500;
-  color: #7a879a;
+  color: #818986;
   margin-left: 34px;
   padding: 5px 4px;
   max-width: 87%;
-  border-radius: 8px;
+  border-radius: 3px;
 }
 .leg:hover {
   background: #edf2f6;
@@ -352,7 +354,7 @@
   display: none;
 }
 .checkin {
-  border-radius: 12px;
+  border-radius: 3px;
   padding: 8px 12px;
   background: #eceef1;
   font-size: 14px;
@@ -365,7 +367,7 @@ textarea,
 .manual {
   width: 100%;
   margin-top: 12px;
-  border-radius: 13px;
+  border-radius: 3px;
   padding: 12px;
   background: #f2f3f6;
   resize: vertical;
@@ -388,15 +390,15 @@ textarea:focus,
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
 }
 .map-anchor b {
   display: grid;
   place-items: center;
-  min-width: 24px;
-  height: 24px;
+  min-width: 12px;
+  height: 12px;
   color: white;
-  background: var(--blue);
+  background: #556966;
   border: 2px solid white;
   border-radius: 50%;
   box-shadow: 0 1px 4px #14274460;
@@ -406,8 +408,8 @@ textarea:focus,
   position: absolute;
   bottom: calc(100% + 3px);
   white-space: nowrap;
-  color: #1e334e;
-  font-weight: 700;
+  color: #495a58;
+  font-weight: 500;
   line-height: 1.5;
   max-width: 154px;
   text-overflow: ellipsis;
@@ -426,26 +428,26 @@ textarea:focus,
   scale: 1.18;
 }
 .tiny b {
-  height: 13px;
-  min-width: 13px;
+  height: 8px;
+  min-width: 8px;
 }
-.tiny svg {
+.map-anchor:not([style]) svg {
   display: none;
 }
 .planned .map-anchor b {
-  font: 700 17px Fredoka;
-  min-width: 32px;
-  height: 32px;
+  font: 600 18px var(--narrow);
+  min-width: 27px;
+  height: 27px;
   padding: 0 5px;
-  border-radius: 18px;
+  border-radius: 3px;
   background: var(--day);
-  box-shadow: 0 2px 0 var(--ink);
+  box-shadow: 0 1px 5px #0001;
   animation: pop 0.23s;
 }
 .planned .map-anchor strong {
   background: var(--paper);
   color: var(--ink);
-  border-radius: 9px;
+  border-radius: 2px;
   padding: 3px 8px;
   box-shadow: 0 1px 5px #18203633;
 }
@@ -459,7 +461,7 @@ textarea:focus,
   #planner .capsule {
     width: 40px;
     height: 40px;
-    border-radius: 14px;
+    border-radius: 3px;
   }
   #planner .capsule svg {
     width: 20px;
@@ -519,7 +521,7 @@ textarea:focus,
   .stops,
   .choices,
   .setup-body {
-    max-height: 36dvh;
+    max-height: 37dvh;
   }
   #card .primary {
     font-size: 15px;
@@ -554,10 +556,11 @@ textarea:focus,
   flex: none;
   background: white;
   color: #182634;
-  border-radius: 13px;
+  border-radius: 3px;
   font-size: 12px;
   padding: 5px 9px;
-  border: 1px solid #cfd2df;
+  border: 0;
+  box-shadow: 0 1px 5px #0001;
   gap: 5px;
 }
 #lines button:before {

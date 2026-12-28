@@ -17,25 +17,25 @@
   height: 43px;
   gap: 7px;
   border: 1.5px solid var(--line);
-  border-radius: 13px;
+  border-radius: 2px;
   white-space: nowrap;
   background: var(--paper);
 }
 .cal-field span,
 .cal-week {
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--muted);
 }
 .cal-field strong {
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 .cal-field[aria-pressed='true'] {
-  background: var(--yellow);
-  border-color: var(--ink);
-  box-shadow: 0 2px var(--ink);
+  background: #eef1fe;
+  border-color: transparent;
+  box-shadow: inset 0 -2px var(--blue);
 }
 .cal-field[aria-pressed='true'] span {
   color: var(--ink);
@@ -55,12 +55,12 @@
 .cal-nav button {
   height: 32px;
   width: 36px;
-  border-radius: 11px;
+  border-radius: 2px;
 }
 .cal-picker {
   position: relative;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 600;
   padding: 7px 4px;
   border-radius: 8px;
 }
@@ -127,7 +127,7 @@
 .cal-end span {
   color: var(--paper);
   background: var(--ink);
-  font-weight: 800;
+  font-weight: 600;
 }
 .cal-day[aria-current='date'] span::after {
   content: '';
@@ -140,7 +140,7 @@
 }
 .cal-start[aria-current='date'] span::after,
 .cal-end[aria-current='date'] span::after {
-  background: var(--yellow);
+  background: #eef1fe;
 }
 @media (hover: hover) {
   .cal-picker:hover,
@@ -148,10 +148,10 @@
     background: var(--cal-band);
   }
   .cal-field:hover {
-    border-color: var(--ink);
+    border-color: transparent;
   }
   .cal-day:hover:not(:disabled) span {
-    background: var(--yellow);
+    background: #eef1fe;
     color: var(--ink);
     transform: scale(1.06);
   }
@@ -167,7 +167,7 @@
   .cal-field {
     height: 38px;
     gap: 5px;
-    border-radius: 11px;
+    border-radius: 2px;
   }
   .cal-field strong {
     font-size: 16px;

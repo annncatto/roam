@@ -61,9 +61,9 @@ export function createMap(city, onPlace, onBlank) {
     const zoom = map.getZoom()
     for (const line of network.lines) {
       L.polyline(line.paths, {
-        weight: zoom >= 13 ? 4 : 3,
+        weight: zoom >= 13 ? 2.8 : 2,
         color: line.color,
-        opacity: 0.8,
+        opacity: network.lines.length === 1 ? 0.95 : route.length ? 0.48 : 0.77,
         interactive: false,
       })
         .addTo(metro)
@@ -107,6 +107,7 @@ export function createMap(city, onPlace, onBlank) {
       .addTo(dots)
       .on('click', callback)
     m.getElement().setAttribute('aria-label', p.name)
+    if (cls === 'tiny') m.bindTooltip(esc(p.name), { direction: 'top', className: 'station-name' })
   }
   function paintPoints() {
     dots.clearLayers()
@@ -117,6 +118,14 @@ export function createMap(city, onPlace, onBlank) {
       const { x, y } = screen(p),
         r = Math.min(86, p.name.length * 6 + 14)
       if (taken.some(([a, b, c]) => Math.abs(y - b) < 47 && Math.abs(x - a) < r + c)) return false
+      // Leave room for every numbered stop, including those painted later.
+      if (
+        route.some((stop) => {
+          const pt = screen(stop)
+          return Math.abs(pt.x - x) < r + 13 && Math.abs(pt.y - y + 27) < 23
+        })
+      )
+        return false
       taken.push([x, y, r])
       return true
     }
@@ -145,10 +154,10 @@ export function createMap(city, onPlace, onBlank) {
         busy = occupied.some((pt) => pt.distanceTo(pos) < (p === focus ? 2 : 25))
       if (busy || !map.getBounds().pad(0.25).contains(ll(p))) continue
       occupied.push(pos)
-      const label = reserve(p) || p === focus
+      const label = p === focus || ((!route.length || map.getZoom() >= 14) && reserve(p))
       marker(
         p,
-        `<div class="map-anchor"><b>${icon(symbol(p), 14)}</b>${label ? '<strong>' + esc(p.name) + '</strong>' : ''}</div>`,
+        `<div class="map-anchor"><b></b>${label ? '<strong>' + esc(p.name) + '</strong>' : ''}</div>`,
         (label ? 'named' : 'tiny') + (p === focus ? ' focused' : ''),
         p === focus ? 3000 : label ? 950 : 0,
         () => onPlace(p),
@@ -159,12 +168,12 @@ export function createMap(city, onPlace, onBlank) {
     routes.clearLayers()
     legs.forEach((leg, i) => {
       const path = leg.path || [ll(route[i]), ll(route[i + 1])]
-      L.polyline(path, { color: 'white', opacity: 0.95, weight: 8, interactive: false }).addTo(routes)
+      L.polyline(path, { color: 'white', opacity: 0.95, weight: 5.5, interactive: false }).addTo(routes)
       L.polyline(path, {
         color,
         opacity: 1,
-        weight: 4.5,
-        dashArray: leg.path ? null : '7 8',
+        weight: 3.1,
+        dashArray: leg.path ? null : '6 5',
         interactive: false,
       }).addTo(routes)
     })

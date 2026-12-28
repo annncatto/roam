@@ -49,9 +49,9 @@ export function initGlobe(select, selectCountry) {
     canvas.height = h * scale
     ctx.scale(scale, scale)
     cx = w / 2
-    cy = h / 2 + (small() ? 21 : 4)
-    r = Math.max(90, Math.min(w * (small() ? 0.436 : 0.37), (h - (small() ? 234 : 206)) / 2, h * 0.35))
-    $('#scene').style.setProperty('--radius', r + 'px')
+    cy = h / 2 + (small() ? 21 : 8)
+    r = Math.max(90, Math.min(w * (small() ? 0.444 : 0.37), (h - (small() ? 224 : 282)) / 2, h * 0.35))
+
     $('#scene').style.setProperty('--mid', cy + 'px')
     draw()
   }
@@ -88,27 +88,36 @@ export function initGlobe(select, selectCountry) {
     project.translate([cx, cy]).scale(R).rotate([-lon, -lat, 0])
     ctx.clearRect(0, 0, w, h)
     ctx.lineJoin = ctx.lineCap = 'round'
-    const gray = document.body.dataset.style === '2'
-    disc(cx + R * 0.02, cy + R * 0.031, R, '#192638')
-    disc(cx, cy, R, '#408bcc')
+    const night = document.body.dataset.style === '1'
+    const hair = night ? '#e8e3d28c' : '#1c262b88'
+    if (zoom < 1.13) {
+      ctx.save()
+      ctx.translate(cx, cy)
+      const edge = R + (small() ? 12 : 24)
+      disc(0, 0, edge, null, night ? '#d6d6c138' : '#15181933', 0.8)
+      for (let i = 0; i < 120; i++) {
+        const span = i % 30 === 0 ? 16 : i % 5 === 0 ? 7 : 2.5
+        ctx.beginPath()
+        ctx.moveTo(edge, 0)
+        ctx.lineTo(edge + span, 0)
+        ctx.strokeStyle = i === 90 ? '#fa492c' : hair
+        ctx.lineWidth = i === 90 ? 2.2 : 0.75
+        ctx.stroke()
+        ctx.rotate(Math.PI / 60)
+      }
+      ctx.restore()
+    }
+    disc(cx, cy, R, night ? '#35494c' : '#aac2c0')
     ctx.save()
     ctx.clip()
-    if (!layer(ctx, cx, cy, R, lon, lat, !!fly || pointers.size > 0)) {
-      paint(land, '#9cd199', '#275e82', 1.3)
-    }
-    paint(grid, null, '#ffffffe0', 0.36)
-    paint(land, null, '#264e64b0', 0.88)
-    paint(borders, null, gray ? '#29364680' : '#28485d90', 0.82)
-    if (hover) paint(hover, '#ffe475', '#1c5368', 1.8)
-    // Flat bands of light and shade follow the limb.
-    ctx.beginPath()
-    ctx.rect(0, 0, w, h)
-    ctx.arc(cx - R * 0.096, cy - R * 0.105, R * 1.022, 0, 2 * Math.PI, true)
-    ctx.fillStyle = '#05245625'
-    ctx.fill('evenodd')
-    disc(cx, cy, R, null, '#0b234531', R * 0.037)
+    if (!layer(ctx, cx, cy, R, lon, lat, !!fly || pointers.size > 0))
+      paint(land, '#c3c0a8', '#526974', 0.8)
+    paint(grid, null, night ? '#e0e4dc75' : '#57646360', 0.42)
+    paint(land, null, '#22252266', 0.7)
+    paint(borders, null, '#2a342c66', 0.63)
+    if (hover) paint(hover, '#fb4b283b', '#ff5438', 1.2)
     ctx.restore()
-    disc(cx, cy, R, null, '#172537', small() ? 1.8 : 2.4)
+    disc(cx, cy, R, null, hair, 0.65)
     const taken = [],
       active = new Set()
     for (const city of ranked) {
@@ -123,13 +132,14 @@ export function initGlobe(select, selectCountry) {
       const box = [x - width / 2 - 7, y - tall - 6, x + width / 2 + 7, y + 9]
       if (taken.some(([a, b, c, d]) => a < box[2] && c > box[0] && b < box[3] && d > box[1])) continue
       if (!big && zoom < 1.3) continue
-      if (taken.length >= (small() ? 6 : 9) * Math.min(zoom, 2)) break
+      if (taken.length >= (small() ? 5 : 7) * Math.min(zoom, 2)) break
       taken.push(box)
       active.add(city)
       if (!buttons.has(city)) {
         const b = document.createElement('button')
         b.className = 'pin'
         b.innerHTML = '<span>' + esc(city.name) + '</span><b></b>'
+
         b.onclick = () => select(city)
         b.onpointerenter = () => {
           idle = performance.now() + 1800

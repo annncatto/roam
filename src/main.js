@@ -2,41 +2,11 @@ import { themePicker } from './theme'
 import './style.css'
 import { initGlobe } from './globe'
 import { loadCities, searchCities } from './cities'
-import { $, icon, esc, flag, dialog, modal, toast, btn } from './ui'
+import { $, icon, esc, dialog, modal, toast, btn } from './ui'
 import { library } from './library'
 for (const el of document.querySelectorAll('[data-icon]')) el.outerHTML = icon(el.dataset.icon)
 $('.about').insertAdjacentHTML('afterend', btn('theme', 'Layers', '地图样式', 'capsule style-picker'))
 $('.style-picker').onclick = themePicker
-const sky = $('#sky')
-sky.innerHTML =
-  [
-    [11, 54, 11],
-    [81, 27, 13],
-    [91, 66, 6],
-    [22, 80, 9],
-  ]
-    .map(
-      ([x, y, s], i) =>
-        `<img alt="" src="./cloud.svg" style="left:${x}%;top:${y}%;width:${s}vw;animation-delay:-${i * 4}s">`,
-    )
-    .join('') +
-  [
-    [8, 66, 20],
-    [20, 17, 25],
-    [88, 43, 29],
-    [76, 86, 21],
-    [29, 73, 16],
-    [72, 13, 17],
-    [32, 28, 15],
-    [94, 18, 12],
-    [15, 59, 12],
-    [66, 92, 12],
-  ]
-    .map(
-      ([x, y, s]) =>
-        `<svg viewBox="0 0 32 32" width="${s}" style="left:${x}%;top:${y}%"><path d="M16 2Q17 15 30 16 17 17 16 30 15 17 2 16 15 15 16 2Z" fill="#ffdb24" stroke="#213a50" stroke-width="2.2" stroke-linejoin="round"/></svg>`,
-    )
-    .join('')
 const globe = initGlobe(selectCity, list)
 const box = $('#destination'),
   input = $('input', box),
@@ -61,7 +31,7 @@ function list(rows) {
     shown
       .map(
         (c, i) =>
-          `<button data-i="${i}" class="${i ? '' : 'on'}"><b>${flag(c.code)}</b><span>${esc(c.name)} <small>${esc(c.name === c.en ? '' : c.en)}</small></span><small>${esc(c.country)}</small></button>`,
+          `<button data-i="${i}" class="${i ? '' : 'on'}"><b>${esc(c.code)}</b><span>${esc(c.name)} <small>${esc(c.name === c.en ? '' : c.en)}</small></span><small>${esc(c.country)}</small></button>`,
       )
       .join('') || '<div class="empty">没有找到城市</div>'
   results.hidden = false

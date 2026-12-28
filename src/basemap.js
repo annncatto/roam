@@ -7,14 +7,14 @@ let source
 const credits =
   '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'
 const greens = {
-  wood: '#a7d7b4',
-  grass: '#c0e3bc',
-  forest: '#a7d7b4',
-  park: '#c0e3bc',
-  garden: '#c0e3bc',
-  farmland: '#e6eac9',
+  wood: '#b8d4c2',
+  grass: '#d0e5d5',
+  forest: '#b8d4c2',
+  park: '#d0e5d5',
+  garden: '#d0e5d5',
+  farmland: '#dbe4dc',
   cemetery: '#d7e6c5',
-  sand: '#ffe2a3',
+  sand: '#eae5d7',
 }
 const streets = {
   motorway: 4,
@@ -31,7 +31,7 @@ const streets = {
 function render(canvas, tile, z) {
   const ctx = canvas.getContext('2d')
   ctx.scale(canvas.width / 512, canvas.width / 512)
-  ctx.fillStyle = '#f6f3e9'
+  ctx.fillStyle = '#f5f6f3'
   ctx.fillRect(0, 0, 512, 512)
   ctx.lineJoin = ctx.lineCap = 'round'
   const labels = (canvas.names = [])
@@ -65,21 +65,21 @@ function render(canvas, tile, z) {
         f,
         s,
         greens[p.class] ||
-          { residential: '#efede6', industrial: '#e9e6e0', hospital: '#fbe1de', school: '#f5e8d0' }[
+          { residential: '#edf0ed', industrial: '#e6eae8', hospital: '#f1eae9', school: '#efede6' }[
             p.class
           ],
       ),
     )
-  each('waterway', (f, p, s) => draw(f, s, '#94d3e9', 1.8))
-  each('water', (f, p, s) => draw(f, s, '#92d4ed'))
-  if (z >= 15) each('building', (f, p, s) => draw(f, s, '#e2ded4'))
+  each('waterway', (f, p, s) => draw(f, s, '#a3c5ce', 1.8))
+  each('water', (f, p, s) => draw(f, s, '#afcdd5'))
+  if (z >= 15) each('building', (f, p, s) => draw(f, s, '#e1e5e2'))
   const roads = []
   each('transportation', (f, p, s) => {
     if (!streets[p.class] || p.subclass === 'subway' || (z < 13 && streets[p.class] < 1.1)) return
     roads.push([f, p, s, streets[p.class] * Math.max(0.56, Math.min(4, 2 ** ((z - 12) / 2)))])
   })
   roads.sort((a, b) => a[3] - b[3])
-  for (const [f, p, s, w] of roads) if (w > 1.6) draw(f, s, '#d7d4cb', w + 1.4)
+  for (const [f, p, s, w] of roads) if (w > 1.6) draw(f, s, '#d3d9d7', w + 1.4)
   for (const [f, p, s, w] of roads)
     draw(
       f,
@@ -89,7 +89,7 @@ function render(canvas, tile, z) {
         : p.brunnel === 'tunnel'
           ? '#e1ded6'
           : streets[p.class] >= 3
-            ? '#ffd18d'
+            ? '#fdfdf9'
             : '#fff',
       w,
     )
@@ -128,7 +128,7 @@ function render(canvas, tile, z) {
         name,
         angle,
         weight: minor ? 1 : road ? 2 : water ? 4 : 3,
-        color: minor ? '#78847b' : road ? '#8c8379' : water ? '#3388aa' : '#6c7581',
+        color: minor ? '#78847b' : road ? '#8c8379' : water ? '#54818f' : '#738481',
       })
     })
 }
@@ -168,7 +168,7 @@ function labels(map) {
       for (const { x, y, name, weight, color, angle } of names.sort((a, b) => b.weight - a.weight)) {
         if (seen.has(name) || x < 0 || x > w || y < 0 || y > h) continue
         const size = weight >= 3 ? 14 : 11
-        ctx.font = (weight >= 3 ? 650 : 500) + ' ' + size + 'px sans-serif'
+        ctx.font = (weight >= 3 ? 500 : 400) + ' ' + size + 'px sans-serif'
         const sw = ctx.measureText(name).width / 2
         const dx = Math.abs(Math.cos(angle) * sw) + 15,
           dy = Math.abs(Math.sin(angle) * sw) + 15
@@ -195,7 +195,41 @@ function labels(map) {
     },
   }
 }
+// A city-scale coastal overview stays beneath the online street tiles.
+// Fetch it only when Qingdao is in view, including during a network outage.
+function coastalOverview(map) {
+  const tile = (x, y) => map.unproject([x * 512, y * 512], 11)
+  const overview = L.gridLayer({
+    tileSize: 512,
+    minZoom: 9,
+    maxZoom: 16,
+    minNativeZoom: 11,
+    maxNativeZoom: 11,
+    keepBuffer: 0,
+    bounds: L.latLngBounds(tile(853, 401), tile(856, 403)),
+    zIndex: 0,
+    noWrap: true,
+  })
+  overview.createTile = ({ x, y }, done) => {
+    const el = document.createElement('canvas')
+    el.width = el.height = 1024
+    if (x < 853 || x > 855 || y < 401 || y > 402) {
+      requestAnimationFrame(() => done(null, el))
+      return el
+    }
+    fetch('./qingdao/' + x + '-' + y + '.pbf')
+      .then((r) => r.arrayBuffer())
+      .then((bytes) => {
+        render(el, new VectorTile(new Pbf(new Uint8Array(bytes))), 11)
+        done(null, el)
+      })
+      .catch((error) => done(error, el))
+    return el
+  }
+  overview.addTo(map)
+}
 export function basemap(map) {
+  coastalOverview(map)
   let dead = false
   const names = labels(map)
   const fallback = () => {
@@ -205,6 +239,11 @@ export function basemap(map) {
     map.off('moveend', update)
     map.removeLayer(layer)
     names.remove()
+    if (map.getCenter().distanceTo([36.0663, 120.355]) < 40000) {
+      map.attributionControl.addAttribution(credits)
+      toast('街道图层暂不可用，已切换至青岛概览')
+      return
+    }
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: credits.split(' · ').pop(),
@@ -217,6 +256,7 @@ export function basemap(map) {
     .then((x) => x.tiles[0])
   const layer = L.gridLayer({
     tileSize: 512,
+    zIndex: 2,
     maxNativeZoom: 15,
     minZoom: 3,
     attribution: credits,

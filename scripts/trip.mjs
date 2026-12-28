@@ -13,6 +13,11 @@ p.on('console', (m) => {
 p.setDefaultTimeout(12000)
 const shot = async (n) => {
   await p.waitForTimeout(850)
+  await p.waitForFunction(
+    () => [...document.querySelectorAll('.leaflet-tile-loaded')].some((el) => el.offsetWidth > 0),
+    null,
+    { timeout: 6500 },
+  )
   await p.screenshot({ path: '/tmp/' + n + (process.env.MOBILE ? 'm' : '') + '.png' })
 }
 await p.goto(process.env.URL || 'http://127.0.0.1:5173/')

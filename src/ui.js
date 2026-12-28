@@ -10,7 +10,8 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
-  Dices,
+  Shuffle,
+  BookOpen,
   GripVertical,
   Info,
   Luggage,
@@ -46,7 +47,8 @@ const icons = {
   ChevronDown,
   ChevronUp,
   Compass,
-  Dices,
+  Shuffle,
+  BookOpen,
   GripVertical,
   Info,
   Luggage,
@@ -77,7 +79,7 @@ export const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
 export function icon(name, size = 20) {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[
     name
   ]
     .map(
