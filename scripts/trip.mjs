@@ -57,15 +57,20 @@ await act('next')
 await act('find-hotel0')
 await p.locator('.choices .choice').first().click()
 await act('next')
-for (const name of ['栈桥', '五四广场', '八大关']) {
-  await act('find-spot')
-  await p.locator('.choices button').filter({ hasText: name }).first().click()
-}
+await act('find-spot')
+const spots = ['栈桥', '五四广场', '八大关']
+for (const name of spots)
+  await p.locator('.choices [data-place]').filter({ hasText: name }).first().click()
+await act('add-places')
 await shot('route')
 const [saved] = await stored()
 assert.equal((await stored()).length, 1)
 assert.equal(saved.id, draft.id)
 assert.equal(saved.days[0][0].time, '08:35')
+assert.deepEqual(
+  saved.days[0].slice(1, 1 + spots.length).map((stop) => stop.name),
+  spots,
+)
 assert.equal(saved.days.at(-1).at(-1).time, '19:45')
 const stop = p.locator('[data-stop="1"] .stop-detail')
 const pin = p.locator('[data-stops~="1"]')
@@ -86,7 +91,7 @@ await p.locator('.stats').waitFor()
 assert.equal(await p.locator('#map .point').count(), 0)
 await shot('trace')
 await act('view')
-await p.locator('#map .point').first().waitFor()
+await p.locator('#map .point.planned').first().waitFor()
 assert.equal(await p.locator('.stats').count(), 0)
 
 // A real pan folds the card. Restoring it must keep the same map position.
@@ -166,6 +171,7 @@ await act('pin')
 await p.mouse.click(p.viewportSize().width * 0.6, p.viewportSize().height * 0.25)
 await p.fill('.manual', '观景台')
 await p.click('dialog .primary')
+await act('add-places')
 await p.locator('.stop-detail').filter({ hasText: '观景台' }).waitFor()
 assert.deepEqual(errors, [])
 console.log('passed')

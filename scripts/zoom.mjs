@@ -55,10 +55,9 @@ async function setup() {
   await page.waitForSelector('#globe[hidden]', { state: 'attached' })
   await page.waitForSelector('.cal-root')
   for (let i = 0; i < 3; i++) await act('next')
-  for (let i = 0; i < 4; i++) {
-    await act('find-spot')
-    await page.locator('.choices .choice').nth(i).click()
-  }
+  await act('find-spot')
+  for (let i = 0; i < 4; i++) await page.locator('.choices [data-place]').nth(i).click()
+  await act('add-places')
   if (METRO !== '0') {
     await act('metro')
     await page.waitForSelector('#lines button:visible')

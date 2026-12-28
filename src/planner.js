@@ -7,7 +7,8 @@ import { initial, build, count, legs, legBetween, setLeg, advance, short } from 
 import { setupHTML } from './setup'
 import { bindCalendar } from './calendar'
 import { dayHTML, editStop, chooseEndpoint, refreshLeg } from './day'
-import { finder } from './finder'
+import { finder, scheduleLabel } from './finder'
+import { placeSelection, insertPlaces } from './place-selection'
 import { persist } from './storage'
 import { assignStation, bindDepartures, watchDepartures } from './departure'
 import { $, btn, esc, icon, modal, dialog, toast } from './ui'
@@ -57,7 +58,8 @@ export function openPlanner(city, trip, exit, showTrips) {
     searchKey,
     picking,
     dead = false,
-    cleanup,
+    search,
+    selection,
     drag,
     segments = [],
     pending = []
@@ -103,14 +105,15 @@ export function openPlanner(city, trip, exit, showTrips) {
         }
       : network
     const trace = tracing && planning && !searchKey
-    const explore = !planning || !!searchKey || !preview.length
     root.classList.toggle('tracing', trace)
     root.classList.toggle('pair', !!pair)
     // These states await a choice. Panning, hovering and folding do not change that choice.
     const selecting = !!(pair || searchKey || !planning)
     root.classList.toggle('selecting', selecting)
     map.show({
-      points: explore && !picking ? places : [],
+      points: picking ? [] : places,
+      quiet: planning && !searchKey,
+      queued: picking ? [] : selection?.items,
       path: preview,
       segments,
       rail: overlay,
@@ -128,6 +131,12 @@ export function openPlanner(city, trip, exit, showTrips) {
     card.hidden = folded
     chip.hidden = !folded || !!picking
     cancelPin.hidden = !picking
+    if (selection) {
+      const label = selection.items.length ? '已选 ' + selection.items.length + ' 处' : '添加地点'
+      chip.innerHTML = icon('MapPinPlus', 16) + label + icon('ChevronDown', 16)
+      chip.setAttribute('aria-label', '展开地点搜索，' + label)
+      return
+    }
     chip.innerHTML =
       (planning
         ? `<b>D${String(day() + 1).padStart(2, '0')}</b><time>${short(advance(trip.start, day()))}</time>${icon('Route', 16)}${route().length} 站`
@@ -146,8 +155,8 @@ export function openPlanner(city, trip, exit, showTrips) {
       !planning ||
       !trip?.tracks?.some((t) => t.day === day())
     )
-    cleanup?.()
-    cleanup = null
+    search?.stop()
+    search = null
     drag?.destroy()
     drag = null
     setFolded(folded)
@@ -172,22 +181,28 @@ export function openPlanner(city, trip, exit, showTrips) {
     motion.switchTo(nextView)
     if (searchKey) {
       const kind = searchKey === 'spot' ? 'all' : searchKey.startsWith('hotel') ? 'hotel' : 'station'
-      cleanup = finder(
-        body,
+      search = finder(body, {
         city,
         places,
         kind,
-        choose,
-        (name) => {
+        select: choose,
+        selection,
+        day: day(),
+        pin(name) {
           picking = { name, kind }
-          folded = true
-          render()
+          setFolded(true)
+          updateMap()
         },
-        () => {
-          searchKey = null
-          render()
+        change(added) {
+          map.setQueued(selection.items)
+          if (folded) setFolded(true)
+          if (added) map.include(added)
         },
-      )
+        commit() {
+          if (selection.items.length) addPlaces(selection.items)
+        },
+        back: cancelSearch,
+      })
     } else if (!planning) {
       body.innerHTML = setupHTML(draft, stage, !!trip)
       if (stage === 0)
@@ -255,30 +270,45 @@ export function openPlanner(city, trip, exit, showTrips) {
     } else assignStation(draft, key, p)
     saveDraft()
   }
-  function choose(p) {
-    const key = searchKey
-    pair = null
-    searchKey = null
-    picking = null
+  function closeSearch() {
+    searchKey = selection = picking = null
     folded = false
     map.focus(null)
-    if (planning) {
-      const path = route()
-      if (path.some((x) => x.id === p.id && !x.anchor)) {
-        render()
-        toast('已在今天的路线里')
-        return
-      }
-      const pos = path.at(-1)?.anchor === 'end' ? path.length - 1 : path.length
-      path.splice(pos, 0, { ...p })
-      save()
-      map.include(p)
-      $('.stop:nth-child(' + (pos + 1) + ')', body)?.scrollIntoView({ block: 'nearest' })
-    } else {
-      assign(key, p)
+  }
+  function cancelSearch() {
+    closeSearch()
+    render()
+  }
+  function resumeSearch() {
+    picking = null
+    setFolded(false)
+    updateMap()
+  }
+  function addPlaces(items) {
+    const path = route()
+    const last = insertPlaces(path, items)
+    closeSearch()
+    if (last < 0) {
       render()
-      map.focus(p)
+      toast('已在今天的路线里')
+      return
     }
+    save()
+    map.include(path[last])
+    $('.stop:nth-child(' + (last + 1) + ')', body)?.scrollIntoView({ block: 'nearest' })
+  }
+  function choose(p) {
+    if (selection) {
+      if (picking) resumeSearch()
+      search.toggle(p)
+      return
+    }
+    if (planning) return addPlaces([p])
+    const key = searchKey
+    closeSearch()
+    assign(key, p)
+    render()
+    map.focus(p)
   }
   function mapClick({ lat, lng }) {
     if (drive) return drive.point({ lat, lng })
@@ -311,7 +341,8 @@ export function openPlanner(city, trip, exit, showTrips) {
   }
   function mapPlace(p, i) {
     if (picking || searchKey) {
-      choose({ ...p, anchor: undefined })
+      if (selection && i !== undefined) return
+      choose(selection ? p : { ...p, anchor: undefined })
       return
     }
     if (planning && i !== undefined) {
@@ -320,9 +351,10 @@ export function openPlanner(city, trip, exit, showTrips) {
     }
     map.focus(p)
     const added = pending.some((x) => x.id === p.id)
+    const earlier = planning ? scheduleLabel(placeSelection(trip).days(p), day()) : ''
     dialog(
       p.name,
-      `<small>${esc(p.detail)}</small><button class="primary">${icon(added ? 'Check' : 'Plus')}${planning ? '加入 D' + (day() + 1) : stage === 1 ? '设为抵达站' : stage === 2 ? '设为住宿' : added ? '已选' : '加入首日'}</button>`,
+      `<small>${esc(p.detail)}</small> ${earlier}<button class="primary">${icon(added ? 'Check' : 'Plus')}${planning ? '加入 D' + String(day() + 1).padStart(2, '0') : stage === 1 ? '设为抵达站' : stage === 2 ? '设为住宿' : added ? '已选' : '加入首日'}</button>`,
     )
     $('.primary', modal).onclick = () => {
       modal.close()
@@ -494,7 +526,10 @@ export function openPlanner(city, trip, exit, showTrips) {
       if (e.key === 'Escape' && !modal.open) leaveDrive()
       return
     }
-    if (modal.open || folded || !planning || searchKey || !pair) return
+    if (modal.open || e.defaultPrevented) return
+    if (e.key === 'Escape' && picking) return resumeSearch()
+    if (e.key === 'Escape' && searchKey && !folded) return cancelSearch()
+    if (folded || !planning || searchKey || !pair) return
     if (e.key === 'Escape') return exitLeg()
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key))
       return
@@ -594,7 +629,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         if (folded) {
           setFolded(false, followCard)
           followCard = false
-          if (!searchKey || !cleanup) render()
+          if (!searchKey || !search) render()
           $('.fold', card).focus({ preventScroll: true })
         } else {
           followCard = true
@@ -603,13 +638,9 @@ export function openPlanner(city, trip, exit, showTrips) {
         }
         break
       case 'cancel':
-        if (k === 'pin') {
-          picking = null
-          folded = false
-        } else {
-          planning = true
-          pending = []
-        }
+        if (k === 'pin') return resumeSearch()
+        planning = true
+        pending = []
         render()
         break
       case 'next':
@@ -647,6 +678,7 @@ export function openPlanner(city, trip, exit, showTrips) {
       case 'find':
         pair = null
         searchKey = k
+        selection = k === 'spot' ? placeSelection(trip) : null
         render()
         break
       case 'split':
@@ -697,6 +729,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     .then((rows) => {
       if (!dead) {
         places = rows
+        search?.setPlaces(rows)
         updateMap()
       }
     })
@@ -719,7 +752,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     motion.remove()
     document.removeEventListener('keydown', onKey)
     $('#toast').hidden = true
-    cleanup?.()
+    search?.stop()
     drag?.destroy()
     map.remove()
     root.onclick = null

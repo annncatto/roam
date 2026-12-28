@@ -1,0 +1,104 @@
+#card .choices .choice {
+  border-radius: 0;
+  gap: 10px;
+  min-height: 52px;
+}
+#card .choices .choice:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: none;
+}
+#card .choices .choice:disabled svg {
+  color: inherit;
+}
+#card .choices .choice[aria-pressed='true'] {
+  color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 5%, var(--paper));
+}
+.choices i,
+.choices i b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  font-style: normal;
+}
+.choices i b {
+  font: 600 16px/1 var(--narrow);
+  background: var(--focus);
+  color: white;
+  animation: pop 0.16s var(--quick);
+}
+.place-days {
+  font: 11px/1 var(--mono);
+  white-space: nowrap;
+  color: var(--muted);
+}
+.pick-tray,
+.pick-list {
+  display: flex;
+  align-items: center;
+}
+.pick-tray {
+  flex: none;
+  justify-content: space-between;
+  margin-top: 12px;
+  gap: 10px;
+  height: 40px;
+}
+.pick-list {
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+  gap: 4px;
+}
+.pick-list button {
+  flex: none;
+  font-size: 12px;
+  background: #eaeaed;
+  min-height: 34px;
+  max-width: 134px;
+  padding: 0 5px 0 7px;
+  gap: 3px;
+}
+.pick-list button:hover {
+  color: var(--focus);
+}
+.pick-list button span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pick-list svg {
+  opacity: 0.65;
+}
+.pick-tray [data-act='add-places'] {
+  height: 40px;
+  white-space: nowrap;
+  padding: 0 10px;
+  background: var(--focus);
+  font-size: 14px;
+  font-weight: 600;
+  color: white;
+  flex: none;
+  gap: 6px;
+}
+.pick-tray [data-act='add-places']:hover {
+  background: var(--ink);
+}
+@media (max-width: 700px) {
+  #body:has(.pick-tray:not([hidden])) .choices {
+    max-height: max(96px, calc(39dvh - 52px));
+  }
+}
+@media (max-width: 365px) {
+  #card .choices .choice {
+    padding-inline: 5px;
+    gap: 6px;
+  }
+  .place-days {
+    font-size: 10px;
+  }
+}

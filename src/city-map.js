@@ -1,6 +1,7 @@
 import L from 'leaflet'
 import { mapCamera, reveal } from './map-motion'
 import 'leaflet/dist/leaflet.css'
+import './spot-dots.css'
 import { basemap } from './basemap'
 import { esc, icon } from './ui'
 export const symbol = (p) =>
@@ -23,6 +24,8 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
   const choosing = palette.getPropertyValue('--choosing').trim()
   const planned = palette.getPropertyValue('--planned').trim()
   let places = [],
+    quietDots = false,
+    pending = [],
     route = [],
     legs = [],
     network,
@@ -185,9 +188,11 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
     })
   }
   const markerCache = new WeakMap()
+  const queuedCache = new WeakMap()
   const visibleMarkers = new Set()
   function marker(p, html, cls, z, callback) {
-    const cached = markerCache.get(p)
+    const cache = cls === 'queued' ? queuedCache : markerCache
+    const cached = cache.get(p)
     if (cached && cached.cls === cls && cached.z === z && dots.hasLayer(cached.m)) {
       if (cached.html !== html) {
         cached.m.getElement().innerHTML = html
@@ -198,19 +203,20 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
       return
     }
     const item = { html, cls, z, callback }
+    const tooltip = cls === 'tiny' || cls === 'queued'
     const m = L.marker(ll(p), {
       icon: L.divIcon({ html, className: 'point ' + cls, iconSize: [24, 24], iconAnchor: [12, 12] }),
       zIndexOffset: z,
-      title: p.name,
+      title: tooltip ? '' : p.name,
       riseOnHover: true,
     })
       .addTo(dots)
       .on('click', () => item.callback())
     item.m = m
-    markerCache.set(p, item)
+    cache.set(p, item)
     visibleMarkers.add(m)
     m.getElement().setAttribute('aria-label', p.name)
-    if (cls === 'tiny') m.bindTooltip(esc(p.name), { direction: 'top', className: 'station-name' })
+    if (tooltip) m.bindTooltip(esc(p.name), { direction: 'top', className: 'station-name' })
   }
   function paintPoints() {
     visibleMarkers.clear()
@@ -222,17 +228,17 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
   function buildPoints() {
     if (tracing) return
     const screen = (p) => map.latLngToContainerPoint(ll(p))
-    const taken = [],
-      occupied = []
-    const bounds = map.getBounds().pad(0.25)
+    const taken = []
+    const viewport = map.getBounds()
+    const bounds = viewport.pad(0.25)
     const visible = (p) => bounds.contains(ll(p))
-    const priority = (pair ? [route[pair.start], route[pair.end]] : route).filter(visible).map(screen)
+    const priority = pair ? [route[pair.start], route[pair.end]] : route.concat(pending)
+    const occupied = priority.filter(visible).map(screen)
     const reserve = (p) => {
       const { x, y } = screen(p),
         r = Math.min(86, p.name.length * 6 + 14)
       if (taken.some(([a, b, c]) => Math.abs(y - b) < 47 && Math.abs(x - a) < r + c)) return false
-      // Muted stops never displace the labels of a focused pair.
-      if (priority.some((pt) => Math.abs(pt.x - x) < r + 13 && Math.abs(pt.y - y + 27) < 23))
+      if (occupied.some((pt) => Math.abs(pt.x - x) < r + 13 && Math.abs(pt.y - y + 27) < 23))
         return false
       taken.push([x, y, r])
       return true
@@ -255,7 +261,6 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
     for (const { p, nums, i } of plan.values()) {
       const name = p.kind === 'hotel' && p.name.length > 9 ? '住宿' : p.name
       const onScreen = visible(p)
-      if (onScreen) occupied.push(screen(p))
       marker(
         p,
         `<div class="map-anchor" data-stops="${nums.map((n) => n - 1).join(' ')}"><b>${p.visited ? icon('Check', 17) : nums.join('·')}</b>${onScreen && (taken.length < (phone() ? 3 : 5) || map.getZoom() >= 15) && reserve(p) ? '<strong>' + esc(name) + '</strong>' : ''}</div>`,
@@ -265,23 +270,32 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
       )
     }
     if (pair) return
-    const candidates = places.filter((p) => p.kind === 'spot').slice(0, 24)
-    for (const p of focus ? [focus, ...candidates] : candidates) {
-      if ((p.kind !== 'spot' && p !== focus) || plan.has(p.lat + ',' + p.lon)) continue
-      if (!visible(p)) continue
-      const pos = screen(p),
-        busy = occupied.some((pt) => pt.distanceTo(pos) < (p === focus ? 2 : 25))
-      if (busy) continue
+    pending.forEach((p, i) =>
+      marker(p, `<div class="map-anchor"><b>${i + 1}</b></div>`, 'queued', 2600, () => onPlace(p)),
+    )
+    // Apply the density limit only after removing offscreen and obscured
+    // landmarks. Panning can reveal places near the end of the catalogue.
+    const selected = quietDots ? null : focus
+    const mobile = phone()
+    const gap = mobile ? 30 : 26
+    let remaining = mobile ? 20 : 36
+    for (const p of selected ? [selected, ...places] : places) {
+      if (p.kind !== 'spot' && p !== selected) continue
+      if (!viewport.contains(ll(p)) || plan.has(p.lat + ',' + p.lon)) continue
+      const pos = screen(p)
+      if (occupied.some((pt) => Math.abs(pt.x - pos.x) < gap && Math.abs(pt.y - pos.y) < gap)) continue
+      if (taken.some(([x, y, r]) => Math.abs(pos.x - x) < r + 10 && Math.abs(pos.y - y + 23) < 25))
+        continue
       occupied.push(pos)
-      const label =
-        p === focus || ((taken.length < (phone() ? 5 : 9) || map.getZoom() >= 14) && reserve(p))
+      const label = !quietDots && (p === selected || (taken.length < (mobile ? 5 : 9) && reserve(p)))
       marker(
         p,
         `<div class="map-anchor"><b></b>${label ? '<strong>' + esc(p.name) + '</strong>' : ''}</div>`,
-        (label ? 'named' : 'tiny') + (p === focus ? ' focused' : ''),
-        p === focus ? 3000 : label ? 950 : 0,
+        (label ? 'named' : 'tiny') + (p === selected ? ' focused' : ''),
+        p === selected ? 3000 : label ? 950 : 0,
         () => onPlace(p),
       )
+      if (!--remaining) break
     }
   }
   let lastStroke
@@ -346,10 +360,23 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
       if (!follow) return
       camera.shift(L.point(offset()).subtract(before))
     },
-    show({ points = [], path = [], segments = [], rail, visible, selection, trace, selecting }) {
+    show({
+      points = [],
+      path = [],
+      segments = [],
+      rail,
+      visible,
+      selection,
+      trace,
+      selecting,
+      quiet = false,
+      queued = [],
+    }) {
       routeColor = selecting ? choosing : planned
       tracing = trace
       places = points
+      quietDots = quiet
+      pending = queued
       route = path
       legs = segments
       network = rail
@@ -358,6 +385,10 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
       paintMetro()
       paintRoute()
       paintPoints()
+    },
+    setQueued(points) {
+      pending = points
+      if (!pair && !tracing) paintPoints()
     },
     focus(p) {
       focus = p

@@ -62,6 +62,7 @@ async function check(browser, width, height) {
   else await page.mouse.click(target.x, target.y)
   await page.fill('#modal input.manual', '散步点')
   await click('#modal .primary')
+  await click('[data-act=add-places]')
   assert.ok(distance(target, await pin('散步点')) <= 1.5, 'manual pin should stay under the tap')
   assert.deepEqual(await pin('青岛站'), a)
   assert.deepEqual(await pin('栈桥'), b)
@@ -69,6 +70,7 @@ async function check(browser, width, height) {
   await click('[data-act=find-spot]')
   await page.fill('.find input', '五四广场')
   await click('.choices [data-place]:has-text("五四广场")')
+  await click('[data-act=add-places]')
   const last = await pin('五四广场')
   const c = await pin('青岛站'),
     d = await pin('栈桥')

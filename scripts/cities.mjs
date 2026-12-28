@@ -19,10 +19,11 @@ for (const [city, filename, spots] of [
   await page.locator('.point').first().waitFor()
   assert.equal(await page.locator('.city-name').innerText(), city)
   for (let i = 0; i < 3; i++) await act('next')
-  for (const spot of spots) {
-    await act('find-spot')
-    await page.locator('.choice').filter({ hasText: spot }).first().click()
-  }
+  await act('find-spot')
+  for (const spot of spots)
+    await page.locator('.choices [data-place]').filter({ hasText: spot }).first().click()
+  await act('add-places')
+  assert.deepEqual(await page.locator('.stops .stop-detail span').allTextContents(), spots)
   const screenshot = async (suffix) => {
     await page.mouse.move(1, 1)
     await page.waitForTimeout(1500)
