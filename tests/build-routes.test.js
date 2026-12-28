@@ -62,7 +62,7 @@ test('A complete snapshot follows pagination on GitHub only and preserves compre
     token: 'fixture-token',
     request: async (url, options) => {
       const u = new URL(url)
-      assert.equal(u.origin + u.pathname, 'https://api.github.com/repos/annncatto/roam/issues')
+      assert.equal(u.origin + u.pathname, 'https://api.github.com/repos/annncatto/yaoye/issues')
       assert.equal(u.searchParams.get('state'), 'open')
       assert.equal(u.searchParams.get('per_page'), '100')
       assert.equal(u.searchParams.get('direction'), 'asc')

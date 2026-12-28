@@ -1,4 +1,4 @@
-export const repo = 'annncatto/roam'
+export const repo = 'annncatto/yaoye'
 const issues = 'https://github.com/' + repo + '/issues'
 const prefix = '【Yaoye 路线】'
 const maxBody = 60000

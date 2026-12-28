@@ -1,6 +1,6 @@
 # Yaoye 旅行地图
 
-[打开 Yaoye](https://annncatto.github.io/roam/)
+[打开 Yaoye](https://annncatto.github.io/yaoye/)
 
 界面预览　[地球](docs/home.webp) · [批量添加](docs/search.webp) · [手机多选](docs/multi.webp) · [附近景点](docs/spots.webp) · [桌面行程](docs/route.webp) · [手机行程](docs/phone.webp) · [双站视图](docs/pair.webp)
 
@@ -34,7 +34,7 @@
 - 「我的旅行」支持 JSON 备份和恢复。导入时跳过相同 ID。备份包含笔记、所选路线和旧行程的定位记录，请妥善保管。
 - 在旅行缩略图下点分享按钮，核对公开范围，再用自己的 GitHub 账号提交 Issue。短路线自动填入正文，较长的路线需要复制后粘贴。保留预填标题及完整正文。每次提交生成独立的公开版本，本机修改不会自动更新它。
 - 打开「我的旅行」会先显示本机行程，再自动列出带作者名的公开路线。换设备后无需登录即可查看、复制链接或存为独立副本。公开内容包括日期、车站、住宿、笔记、打卡、标记和完整自驾轨迹。删除本机副本不会删除公开记录。关闭 Issue 后，下一次部署会从列表移除这份路线，GitHub 上仍可查看原内容。
-- GitHub Actions 在部署时从 [GitHub Issues](https://github.com/annncatto/roam/issues) 生成公开路线索引，作者取自 Issue 账号。分享链接使用 `?route=编号`。首页只加载 `routes/home.json` 中的路线缩略图和摘要。打开路线或旅行库时才读取 `routes/index.json` 中的完整数据。仓库需启用 Issues，网站无需保存令牌。若部署到自己的仓库，请修改 `src/public-routes.js` 的 `repo`。公开正文最多 60,000 字符，解压后的数据最多 1 MiB。超限时可改用 JSON 备份。
+- GitHub Actions 在部署时从 [GitHub Issues](https://github.com/annncatto/yaoye/issues) 生成公开路线索引，作者取自 Issue 账号。分享链接使用 `?route=编号`。首页只加载 `routes/home.json` 中的路线缩略图和摘要。打开路线或旅行库时才读取 `routes/index.json` 中的完整数据。仓库需启用 Issues，网站无需保存令牌。若部署到自己的仓库，请修改 `src/public-routes.js` 的 `repo`。公开正文最多 60,000 字符，解压后的数据最多 1 MiB。超限时可改用 JSON 备份。
 
 ## 地图联网
 

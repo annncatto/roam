@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { decode, publication, getRoute, listRoutes } from '../src/public-routes.js'
 
-const page = 'https://github.com/annncatto/roam/issues'
+const page = 'https://github.com/annncatto/yaoye/issues'
 
 beforeEach((t) => {
   t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'))

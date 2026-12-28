@@ -6,7 +6,7 @@ import { publication } from '../src/public-routes.js'
 
 const url = new URL(process.env.URL || 'http://127.0.0.1:4191/')
 const index = new URL('./routes/index.json', url)
-const github = 'https://github.com/annncatto/roam/issues'
+const github = 'https://github.com/annncatto/yaoye/issues'
 const original = {
   id: 'same-trip-id',
   city: { name: '青岛', en: 'Qingdao', country: '中国', code: 'CN', lat: 36.065, lon: 120.38, zoom: 12 },

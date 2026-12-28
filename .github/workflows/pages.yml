@@ -1,4 +1,4 @@
-name: Test and deploy Roam
+name: Test and deploy Yaoye
 on:
   push:
     branches: [main]
