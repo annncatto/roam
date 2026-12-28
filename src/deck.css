@@ -174,6 +174,9 @@
 #body .find .round:hover {
   background: #ffffff1c;
 }
+.daybar:before {
+  display: none;
+}
 #body .daybar {
   gap: 4px;
   padding-left: 10px;
@@ -219,7 +222,7 @@
 }
 .days button.active {
   background: var(--paper);
-  color: var(--ink);
+  color: var(--day);
 }
 #card .view-switch {
   height: 44px;
@@ -242,25 +245,163 @@
   font-size: 41px;
   letter-spacing: -0.03em;
 }
+/* Keep the next unvisited stop distinct from the legs between stops. */
 .stop-line .seq {
-  width: 25px;
-  height: 25px;
+  position: relative;
+  isolation: isolate;
+  color: var(--day);
+}
+.stop-line .seq:before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
   background: #e2e7f8;
-  color: var(--blue);
-  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+  transform: skewX(-7deg);
+  transition: background 0.15s;
 }
 .stop-line .seq.visited {
-  background: var(--blue);
-  color: #fff;
+  color: white;
+}
+.stop-line .seq.visited:before {
+  background: var(--day);
+}
+.stop-line:has(.visited):not(.target) .stop-detail {
+  color: #6b707a;
+  font-weight: 500;
+}
+.stop-line.target {
+  min-height: 48px;
+  color: white;
+  background: #1b1e26;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+.stop-scene {
+  position: absolute;
+  height: 46px;
+  bottom: 0;
+  right: 0;
+  color: #373d49;
+  pointer-events: none;
+}
+.target .stop-detail,
+.target .drag {
+  position: relative;
+}
+.target .stop-detail time {
+  color: #d7dded;
+}
+.target .seq {
+  align-self: stretch;
+  height: auto;
+  color: white;
+  font-size: 30px;
+  padding-left: 3px;
+}
+.target .seq:before {
+  inset: 0;
+  transform: none;
+  background: transparent;
+}
+.target .seq:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 7px;
+  height: 16px;
+  background: var(--focus);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.target .stop-detail {
+  font-size: 17px;
+}
+.target .stop-detail > small,
+.target .drag {
+  color: #c4c8d3;
 }
 .stop-line .seq.focused,
 .stop-line .seq:hover,
 .stop-line.linked .seq {
-  background: var(--focus);
   color: white;
 }
-.stop-line.linked .stop-detail {
-  transform: translateX(4px);
+.stop-line .seq:is(.focused, :hover):before,
+.stop-line.linked .seq:before {
+  background: var(--focus);
+}
+.stop-line .drag:hover {
+  color: var(--day);
+  background: #e2e7f8;
+}
+.day-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 7px;
+  padding-top: 9px;
+}
+.day-progress {
+  flex: 1;
+  min-width: 0;
+}
+.day-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--day);
+  font-weight: 600;
+  font-size: 12px;
+}
+.day-count b {
+  font: 600 24px/1 var(--narrow);
+}
+.day-count small {
+  color: #525965;
+  font: 600 16px/1 var(--narrow);
+}
+.day-meter {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  margin-left: 6px;
+  transform: skewX(-12deg);
+}
+.day-meter i {
+  flex: auto;
+  height: 7px;
+  background: #d9dce6;
+}
+.day-meter i.filled {
+  background: var(--day);
+}
+.day-meter:has(i[style]) {
+  background: #d9dce6;
+}
+.day-meter i[style] {
+  flex: none;
+}
+.day-estimate {
+  font-size: 12px;
+  color: #666d7a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.day-footer .primary {
+  width: 40%;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--day);
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+.day-footer .primary:hover {
+  background: var(--ink);
 }
 #card .mode-choices {
   animation: rise 0.21s ease-out;
@@ -321,7 +462,21 @@ body:not(.depart) #planner:not([hidden]) #card {
     margin-bottom: 9px;
   }
   #card .stops {
-    margin-top: 4px;
+    margin-top: 0;
+  }
+  .day-footer {
+    gap: 12px;
+    padding-top: 6px;
+    margin-top: 0;
+  }
+  .day-count b {
+    font-size: 22px;
+  }
+  .day-estimate {
+    margin-top: 0;
+  }
+  .stop-line.target {
+    min-height: 44px;
   }
   #body > .primary {
     margin-top: 7px;

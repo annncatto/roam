@@ -1,0 +1,112 @@
+#planner.driving :is(#card, #openCard, .top-right, #lines) {
+  display: none;
+}
+#planner.pinning #map {
+  cursor: crosshair;
+}
+#drive {
+  position: absolute;
+  bottom: max(36px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: #181b22;
+  color: white;
+  box-shadow: 4px 5px #15162433;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+}
+#drive button {
+  height: 50px;
+  min-width: 45px;
+  gap: 5px;
+}
+#drive button[aria-pressed='true'] {
+  color: #ff3549;
+}
+#drive [data-drive='record'] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 0 15px;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 92% 100%, 0 100%);
+}
+#drive [data-drive='record'] i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--focus);
+}
+#drive [data-drive='record'] svg {
+  fill: var(--focus);
+  color: var(--focus);
+}
+#drive [data-drive='history'] {
+  gap: 12px;
+  padding: 0 12px;
+  opacity: 1;
+}
+#drive b {
+  font: 600 22px/1 var(--narrow);
+  transform: skew(-8deg);
+  color: #c4c9d4;
+}
+#drive strong {
+  font: 600 26px/1 var(--narrow);
+}
+#drive [data-drive='mark'] span {
+  font: 600 16px/1 var(--narrow);
+}
+#planner.driving ~ #toast {
+  bottom: 134px;
+  top: auto;
+}
+.drive-note input {
+  width: 100%;
+  font-weight: 600;
+  padding: 12px;
+  background: #eeeef1;
+}
+.drive-entry {
+  margin-bottom: 14px;
+}
+.drive-entry > .row {
+  justify-content: space-between;
+  padding: 6px 10px;
+}
+.drive-entry button {
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+.drive-entry small {
+  margin-left: auto;
+}
+@media (max-width: 460px) {
+  #drive {
+    gap: 1px;
+    padding: 6px;
+    bottom: max(28px, env(safe-area-inset-bottom));
+  }
+  #drive button {
+    height: 46px;
+    min-width: 43px;
+  }
+  #drive [data-drive='history'] {
+    gap: 7px;
+    padding: 0 7px;
+  }
+  #drive [data-drive='record'] {
+    padding: 0 11px;
+  }
+  #drive strong {
+    font-size: 21px;
+  }
+  #drive b {
+    font-size: 17px;
+  }
+}

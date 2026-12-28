@@ -127,6 +127,22 @@ export function cardMotion(card) {
     stamp(i) {
       const seq = card.querySelector('[data-act="visit-' + i + '"]')
       const marker = document.querySelector('[data-stops~="' + i + '"] b')
+      const next = card.querySelector('.stop-line[aria-current="step"]')
+      const segment = card.querySelector('[data-meter="' + i + '"]')
+      animate(segment, [{ transform: 'scaleY(1.9)' }, { transform: 'none' }], 280)
+      animate(card.querySelector('.day-count b'), [{ translate: '0 4px' }, { translate: '0' }], 220)
+      // A later stop checked out of order must not move the list back to the beginning.
+      if (next && Number(next.dataset.stop) >= i) {
+        next.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'instant' : 'smooth' })
+        animate(
+          next.querySelector('.stop-scene'),
+          [
+            { transform: 'translateX(20px)', opacity: 0 },
+            { transform: 'none', opacity: 1 },
+          ],
+          330,
+        )
+      }
       for (const part of [seq, marker])
         animate(
           part,

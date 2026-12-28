@@ -227,48 +227,71 @@
 .stop + .stop:before {
   content: '';
   position: absolute;
-  left: 12px;
-  top: -6px;
-  height: 41px;
-  border-left: 1px dashed #a8b7de;
+  left: 18px;
+  top: 0;
+  bottom: 100%;
+  border-left: 2px solid transparent;
   transition: border-color 0.16s;
   pointer-events: none;
 }
 .stop:has(> .leg:is(:hover, :focus-visible, [aria-expanded='true'])):before {
-  border-left: 1px solid var(--blue);
-}
-.stop:has(> .mode-choices):before {
-  height: auto;
-  bottom: 30px;
+  bottom: 46px;
+  border-color: var(--blue);
 }
 .stop-line {
-  gap: 6px;
+  position: relative;
+  min-height: 38px;
+  gap: 7px;
 }
 .seq {
+  width: 36px;
+  height: 36px;
   flex: none;
-  font: 600 17px var(--narrow);
+  font: 600 19px/1 var(--narrow);
 }
 .stop-detail {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 7px;
   font-weight: 600;
-  padding: 8px 3px;
-  display: block;
+  padding: 5px 0;
   font-size: 16px;
 }
-.stop-detail svg {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  translate: 0 -50%;
+.stop-detail > strong,
+.stop-detail > small {
+  grid-column: 1;
+}
+.stop-detail > strong {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-weight: inherit;
+}
+.stop-detail > strong span {
+  flex: 0 1 auto;
+}
+.stop-detail time {
+  font: 600 17px/1 var(--narrow);
+  color: #5c6579;
+}
+.stop-detail > small {
+  margin: 1px 0 0;
+}
+.stop-detail .stop-symbol,
+.stop-detail > svg {
+  grid-area: 1 / 2 / 3;
+  display: flex;
   color: var(--muted);
+}
+.stop-detail > svg,
+.stop-detail:is(:hover, :focus-visible) .stop-symbol {
   opacity: 0;
-  transition: opacity 0.15s;
 }
-.stop-detail:is(:hover, :focus-visible) svg {
+.stop-detail:is(:hover, :focus-visible) > svg {
   opacity: 1;
-}
-.stop-detail:is(:hover, :focus-visible) {
-  padding-right: 25px;
+  color: inherit;
 }
 .stop-detail:active {
   color: var(--focus);
@@ -298,9 +321,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-.stop-detail span {
-  display: block;
-}
 .stop-line .round {
   width: 29px;
   color: #9194a1;
@@ -321,10 +341,10 @@
   font-size: 12px;
   font-weight: 500;
   color: #7b7e8b;
-  margin-left: 28px;
-  padding: 5px 4px;
-  max-width: 87%;
-  border-radius: 2px;
+  margin-left: 43px;
+  padding: 5px 0;
+  max-width: calc(100% - 43px);
+  white-space: nowrap;
 }
 .leg svg:first-child {
   transition:
@@ -684,15 +704,17 @@ textarea:focus,
 .mode-choices {
   display: flex;
   gap: 4px;
-  margin: 1px 0 5px 28px;
-  scroll-margin-block: 32px 42px;
+  margin: 1px 0 5px 43px;
+  scroll-margin-block: 32px 56px;
+}
+.mode-choices:has(+ .stop-line small) {
+  scroll-margin-bottom: 68px;
 }
 .mode-choices button {
   flex: 1;
   gap: 1px;
   padding: 5px 0;
   background: #f1f2f6;
-  border-radius: 2px;
   font-size: 12px;
   flex-direction: column;
 }
@@ -712,4 +734,17 @@ textarea:focus,
 }
 .mode-choices button:hover {
   box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+#planner [data-act='drive'].logged {
+  position: relative;
+  color: var(--blue);
+}
+#planner [data-act='drive'].logged:after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  width: 13px;
+  height: 2px;
+  background: currentColor;
 }

@@ -8,6 +8,7 @@ import { bindCalendar } from './calendar'
 import { dayHTML, editStop, routeColor } from './day'
 import { finder } from './finder'
 import { persist } from './storage'
+import { assignStation, bindDepartures, watchDepartures } from './departure'
 import { $, btn, esc, icon, modal, dialog, toast } from './ui'
 import { themePicker } from './theme'
 import './planner.css'
@@ -18,7 +19,7 @@ export function openPlanner(city, trip, exit, showTrips) {
   const root = $('#planner')
   root.innerHTML = `<div id="map"></div>
  <div class="citybar">${btn('home', 'ArrowLeft', '返回地球', 'capsule')}<button data-act="overview" class="capsule city-name">${esc(city.name)}${icon('LocateFixed', 18)}</button></div>
- <div class="top-right">${btn('metro', 'TrainFront', '地铁线路', 'capsule')}${btn('theme', 'Layers', '地图样式', 'capsule')}${btn('trips', 'Luggage', '我的旅行', 'capsule')}</div>
+ <div class="top-right">${btn('drive', 'CarFront', '自驾记录', 'capsule')}${btn('metro', 'TrainFront', '地铁线路', 'capsule')}${btn('theme', 'Layers', '地图样式', 'capsule')}${btn('trips', 'Luggage', '我的旅行', 'capsule')}</div>
  <div id="lines" hidden></div>
  <section id="card" class="paper"><div id="body"></div>${btn('fold', 'ChevronUp', '收起', 'round fold')}</section>
  <button id="openCard" data-act="fold" class="capsule" hidden></button>
@@ -28,8 +29,14 @@ export function openPlanner(city, trip, exit, showTrips) {
     body = $('#body'),
     chip = $('#openCard'),
     cancelPin = $('#cancelPin')
+  let drive,
+    driveTrip,
+    loadingDrive = false,
+    stopWatching
+  let draftId
   const motion = cardMotion(card)
   const map = createMap(city, mapPlace, mapClick, () => {
+    if (drive) return drive.unfollow()
     followCard = false
     if (planning && !folded && !searchKey && !picking) setFolded(true)
   })
@@ -74,6 +81,7 @@ export function openPlanner(city, trip, exit, showTrips) {
   const route = () => (planning ? trip.days[day()] : [])
   const hotelIndex = (k) => Number(k.slice(5))
   function updateMap() {
+    if (drive) return
     const preview = planning
       ? route()
       : [draft.arrival, ...new Set(draft.hotels), draft.departure].filter(Boolean)
@@ -120,6 +128,10 @@ export function openPlanner(city, trip, exit, showTrips) {
     )
   }
   function render() {
+    if (drive) return
+    const driveButton = $('[data-act=drive]', root)
+    driveButton.hidden = !!(searchKey || picking || (!planning && trip))
+    driveButton.classList.toggle('logged', !!trip?.tracks?.some((t) => t.day === day()))
     cleanup?.()
     cleanup = null
     drag?.destroy()
@@ -156,7 +168,12 @@ export function openPlanner(city, trip, exit, showTrips) {
       )
     } else if (!planning) {
       body.innerHTML = setupHTML(draft, stage, !!trip)
-      if (stage === 0) bindCalendar(body, draft, render)
+      if (stage === 0)
+        bindCalendar(body, draft, () => {
+          saveDraft()
+          render()
+        })
+      if (stage === 1) bindDepartures(body, draft)
     } else {
       body.innerHTML = dayHTML(trip, route(), segments, activeLeg, network, tracing)
       const days = $('.days', body),
@@ -214,7 +231,8 @@ export function openPlanner(city, trip, exit, showTrips) {
     if (key.startsWith('hotel')) {
       if (draft.split) draft.hotels[hotelIndex(key)] = p
       else draft.hotels = Array(Math.max(1, count(draft) - 1)).fill(p)
-    } else draft[key] = p
+    } else assignStation(draft, key, p)
+    saveDraft()
   }
   function choose(p) {
     const key = searchKey
@@ -236,12 +254,12 @@ export function openPlanner(city, trip, exit, showTrips) {
       $('.stop:nth-child(' + (pos + 1) + ')', body)?.scrollIntoView({ block: 'nearest' })
     } else {
       assign(key, p)
-      if (key === 'arrival' && !draft.departure) draft.departure = p
       render()
       map.focus(p)
     }
   }
   function mapClick({ lat, lng }) {
+    if (drive) return drive.point({ lat, lng })
     if (!picking) return
     const { name, kind } = picking
     dialog(
@@ -292,7 +310,7 @@ export function openPlanner(city, trip, exit, showTrips) {
       }
       if (stage === 0) {
         if (!added) pending.push(p)
-        toast('已加入首日 · ' + pending.length + ' 处')
+        if (saveDraft()) toast('已加入首日 · ' + pending.length + ' 处')
         return
       }
       searchKey = stage === 1 ? 'arrival' : 'hotel0'
@@ -302,7 +320,10 @@ export function openPlanner(city, trip, exit, showTrips) {
   function finish() {
     if (!draft.split) assign('hotel0', draft.hotels[0] || null)
     const n = count(draft)
-    if (trip?.days.slice(n).some((path) => path.some((p) => !p.anchor || p.visited || p.note))) {
+    if (
+      trip?.tracks?.some((t) => t.day >= n) ||
+      trip?.days.slice(n).some((path) => path.some((p) => !p.anchor || p.visited || p.note))
+    ) {
       dialog(
         '缩短行程？',
         '<p>超出日期的地点和记录会移到最后一天。</p><button class="primary">合并并保存</button>',
@@ -313,17 +334,64 @@ export function openPlanner(city, trip, exit, showTrips) {
       }
     } else commit()
   }
-  function commit() {
-    const previous = trip
-    trip = build(city, draft, previous)
-    const first = trip.days[0]
-
+  function makeTrip() {
+    const data = build(city, draft, trip)
+    if (!trip && draftId) data.id = draftId
+    const first = data.days[0]
     first.splice(first[0]?.anchor === 'start' ? 1 : 0, 0, ...pending)
+    return data
+  }
+  // A marked place is useful even before the optional station and hotel steps.
+  function saveDraft() {
+    if (
+      trip ||
+      (!draftId && !pending.length && !draft.arrival && !draft.departure && !draft.hotels.some(Boolean))
+    )
+      return
+    const data = makeTrip()
+    draftId = data.id
+    return persist(data)
+  }
+  body.addEventListener('change', saveDraft)
+  function commit(data = makeTrip()) {
+    stopWatching?.()
+    trip = data
     pending = []
     planning = true
     stage = -1
     map.focus(null)
     save(true)
+    stopWatching = watchDepartures(trip, toast, persist)
+  }
+  async function startDrive() {
+    if (drive || loadingDrive || picking || searchKey) return
+    loadingDrive = true
+    try {
+      const { openDrive } = await import('./drive')
+      if (dead || picking || searchKey || (!planning && trip)) return
+      driveTrip = trip || makeTrip()
+      drive = openDrive(root, map, driveTrip)
+      const back = $('[data-act=home]', root)
+      back.title = back.ariaLabel = '返回行程'
+    } catch (error) {
+      console.error(error)
+      toast('记录工具加载失败')
+    } finally {
+      loadingDrive = false
+    }
+  }
+  function leaveDrive() {
+    drive.destroy()
+    drive = null
+    const back = $('[data-act=home]', root)
+    back.title = back.ariaLabel = '返回地球'
+    if (!trip && driveTrip.tracks.length) commit(driveTrip)
+    else {
+      render()
+      if (activeLeg >= 0) map.fitLeg()
+      else map.fit()
+    }
+    driveTrip = null
   }
   function toggleRail() {
     rail = !rail
@@ -371,6 +439,10 @@ export function openPlanner(city, trip, exit, showTrips) {
     map.fitLeg()
   }
   function onKey(e) {
+    if (drive) {
+      if (e.key === 'Escape' && !modal.open) leaveDrive()
+      return
+    }
     if (e.key === 'Escape' && !modal.open && activeLeg >= 0) exitLeg()
   }
   document.addEventListener('keydown', onKey)
@@ -396,7 +468,16 @@ export function openPlanner(city, trip, exit, showTrips) {
     if (!b) return
     const [act, k] = b.dataset.act.split('-'),
       i = Number(k)
+    if (drive) {
+      if (act === 'home') leaveDrive()
+      if (act === 'fit' || act === 'overview') drive.fit()
+      if (act === 'in' || act === 'out') map.zoom(act === 'in' ? 1 : -1)
+      return
+    }
     switch (act) {
+      case 'drive':
+        startDrive()
+        break
       case 'home':
         exit()
         break
@@ -543,7 +624,10 @@ export function openPlanner(city, trip, exit, showTrips) {
     }
   }
   render()
-  if (trip) map.fit()
+  if (trip) {
+    map.fit()
+    stopWatching = watchDepartures(trip, toast, persist)
+  }
   getPlaces(city)
     .then((rows) => {
       if (!dead) {
@@ -565,6 +649,8 @@ export function openPlanner(city, trip, exit, showTrips) {
   })
   return () => {
     dead = true
+    stopWatching?.()
+    drive?.destroy()
     motion.remove()
     document.removeEventListener('keydown', onKey)
     $('#toast').hidden = true

@@ -10,7 +10,9 @@ export function initial() {
   return { start, end: advance(start, 2), arrival: null, departure: null, hotels: [] }
 }
 export function build(city, draft, previous) {
-  const { start, end, arrival, departure } = draft
+  const { start, end } = draft
+  const arrival = draft.arrival ? { ...draft.arrival } : null
+  const departure = draft.departure ? { ...draft.departure } : null
   const n = count(draft),
     hotels = draft.hotels.slice(0, Math.max(1, n - 1))
   const days = Array.from({ length: n }, (_, i) => {
@@ -27,8 +29,15 @@ export function build(city, draft, previous) {
         stops.push(stop)
         continue
       }
-      if (defaults[stop.anchor]?.id === stop.id) {
-        stops.push(stop)
+      const current = defaults[stop.anchor]
+      if (current && current.id === stop.id) {
+        // Keep notes, visits and leg choices, including when a time is cleared.
+        const updated = { ...stop }
+        for (const key of ['time', 'remind']) {
+          if (current[key] != null) updated[key] = current[key]
+          else delete updated[key]
+        }
+        stops.push(updated)
         delete defaults[stop.anchor]
       } else if (stop.visited || stop.note) stops.push({ ...stop, anchor: undefined })
     }
@@ -48,6 +57,11 @@ export function build(city, draft, previous) {
   last.splice(last.length - (last.at(-1)?.anchor === 'end' ? 1 : 0), 0, ...extra)
   return {
     id: previous?.id || crypto.randomUUID(),
+    ...(previous?.source && { source: previous.source }),
+    ...(previous?.notified && { notified: { ...previous.notified } }),
+    ...(previous?.tracks && {
+      tracks: previous.tracks.map((t) => ({ ...t, day: Math.min(t.day, n - 1) })),
+    }),
     city,
     start,
     end,
