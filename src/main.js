@@ -159,7 +159,7 @@ function goHome() {
   globe.resume()
   globe.travel()
 }
-async function showTrips() {
+async function showTrips(issue) {
   const { library } = await import('./library')
 
   library(
@@ -174,11 +174,14 @@ async function showTrips() {
     () => {
       if (planning) goHome()
     },
+    issue,
   )
 }
-$('.trips').onclick = showTrips
+$('.trips').onclick = () => showTrips()
+const routeNumber = new URLSearchParams(location.search).get('route')
+if (/^[1-9]\d{0,12}$/.test(routeNumber)) showTrips(Number(routeNumber))
 $('.about').onclick = () =>
   dialog(
     'Yaoye',
-    `<p>旅行和打卡记录保存在当前浏览器。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
+    `<p>旅行自动保存在此浏览器。发布到 GitHub 后，所有人都能查看和保存副本。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
   )
