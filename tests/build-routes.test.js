@@ -85,6 +85,14 @@ test('A complete snapshot follows pagination on GitHub only and preserves compre
   )
   assert.doesNotMatch(JSON.stringify(index), /unpublished|fixture-token|日落/)
   assert.deepEqual((await decode(index.items[0])).trip, trip)
+  assert.deepEqual(
+    index.previews.map((p) => p.number),
+    [8, 3],
+  )
+  assert.doesNotMatch(
+    JSON.stringify(index.previews),
+    /栈桥|日落|segments|marks|yaoye-route|body|2027-02-01T/,
+  )
 })
 
 test('An unauthenticated snapshot skips closed, unrelated, malformed and unsafe routes independently', async () => {
@@ -123,6 +131,11 @@ test('Zero open routes writes an empty index, including after closing the last r
   for (const rows of [[], [one], [{ ...one, state: 'closed' }]]) {
     await buildRoutes({ output, request: async () => response(rows) })
     const data = JSON.parse(await readFile(output, 'utf8'))
+    const home = JSON.parse(await readFile(join(output, '..', 'home.json')))
+    assert.deepEqual(
+      home.items.map((r) => r.number),
+      data.items.map((r) => r.number),
+    )
     if (rows[0]?.state === 'open') assert.equal(data.items.length, 1)
     else assert.deepEqual(data, { items: [] })
   }
@@ -149,7 +162,11 @@ test('Errors on later pages leave the entire previous file untouched', async (t)
     await assert.rejects(buildRoutes({ output, request }))
     assert.equal(await readFile(output, 'utf8'), before)
   }
-  assert.deepEqual(await readdir(join(output, '..')), ['index.json'])
+  assert.deepEqual((await readdir(join(output, '..'))).sort(), ['home.json', 'index.json'])
+  assert.deepEqual(
+    JSON.parse(await readFile(join(output, '..', 'home.json'))).items.map((p) => p.number),
+    [1],
+  )
 })
 
 test('Concurrent rebuilds cannot restore a route closed during a slow refresh', async (t) => {
@@ -167,4 +184,32 @@ test('Concurrent rebuilds cannot restore a route closed during a slow refresh', 
     data.items.map((item) => item.number),
     [2],
   )
+})
+
+test('Home previews keep separate day paths and bound long routes to thumbnail pixels', async () => {
+  const route = {
+    ...trip,
+    tracks: [],
+    end: '2027-02-02',
+    days: [0, 1].map((d) =>
+      Array.from({ length: 300 }, (_, i) => ({
+        name: '站' + i,
+        lat: 36.07 + d * 0.05,
+        lon: 120.3 + i / 3000,
+      })),
+    ),
+  }
+  const row = await issue(9, route)
+  const {
+    previews: [preview],
+  } = await collectRoutes({ request: async () => response([row]) })
+  assert.equal(preview.days, 2)
+  assert.equal(preview.stops, 600)
+  assert.equal(preview.city, '青岛')
+  assert.equal(preview.author, 'traveler')
+  assert.equal(preview.path.match(/M/g).length, 2)
+  assert.ok(preview.path.match(/[ML]/g).length <= 96)
+  assert.ok(preview.dots.length > 0 && preview.dots.length <= 16)
+  assert.ok(preview.dots.every(([x, y]) => x >= 0 && x <= 80 && y >= 0 && y <= 48))
+  assert.ok(JSON.stringify(preview).length < 1024)
 })

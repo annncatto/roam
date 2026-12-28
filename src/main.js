@@ -1,3 +1,4 @@
+import { homeRoutes } from './home-routes'
 import wordmark from './wordmark.svg?raw'
 import { themePicker } from './theme'
 import './style.css'
@@ -158,6 +159,7 @@ function goHome() {
   planning = false
   $('#planner').hidden = true
   $('#globe').hidden = false
+  refreshRoutes()
   globe.resume()
   globe.travel()
 }
@@ -180,6 +182,7 @@ async function showTrips(issue) {
   )
 }
 $('.trips').onclick = () => showTrips()
+const refreshRoutes = homeRoutes(showTrips)
 const routeNumber = new URLSearchParams(location.search).get('route')
 if (/^[1-9]\d{0,12}$/.test(routeNumber)) showTrips(Number(routeNumber))
 $('.about').onclick = () =>

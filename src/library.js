@@ -1,3 +1,4 @@
+import { routeShape } from './route-shape'
 import { importTrip } from './trip-import'
 import { readTrips, saveTrips, persist, storagePending } from './storage'
 import { $, btn, dialog, modal, esc, icon, toast } from './ui'
@@ -33,55 +34,13 @@ async function restore(file) {
     toast('无法读取备份文件')
   }
 }
-// A local equirectangular projection keeps the itinerary to scale at city distances.
-// Each day starts its own path, including trips that cross the antimeridian.
 function thumbnail(trip, wide) {
   const w = wide ? 320 : 160
   const h = wide ? 132 : 108
-  const cos = Math.max(0.01, Math.cos((trip.city.lat * Math.PI) / 180))
-  const project = ({ lat, lon, visited }) => ({
-    x: (((lon - trip.city.lon + 540) % 360) - 180) * cos,
-    y: trip.city.lat - lat,
-    visited,
-  })
-  const days = trip.days.map((day) => day.map(project))
-  const tracks = trip.tracks || []
-  // Keep archive previews small even for a full day on the road.
-  const lines = tracks
-    .flatMap((t) => t.segments)
-    .map((line) => {
-      const step = Math.ceil(line.length / 180)
-      return line
-        .filter((_, i) => i % step === 0 || i === line.length - 1)
-        .map(([lat, lon]) => project({ lat, lon }))
-    })
-  const dots = [...days.flat(), ...tracks.flatMap((t) => t.marks.map(project))]
-  const points = [...dots, ...lines.flat()]
-  const bounds = points.reduce(
-    (box, p) => ({
-      left: Math.min(box.left, p.x),
-      right: Math.max(box.right, p.x),
-      top: Math.min(box.top, p.y),
-      bottom: Math.max(box.bottom, p.y),
-    }),
-    { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
-  )
-  const { left, right, top, bottom } = bounds
-  const scale = points.length
-    ? Math.min((w - 42) / Math.max(right - left, 0.002), (h - 32) / Math.max(bottom - top, 0.002))
-    : 750
-  const cx = points.length ? (left + right) / 2 : 0
-  const cy = points.length ? (top + bottom) / 2 : 0
-  const x = (p) => (w / 2 + (p.x - cx) * scale).toFixed(1)
-  const y = (p) => (h / 2 + (p.y - cy) * scale).toFixed(1)
-  const path = [...days, ...lines]
+  const { cos, cx, cy, scale, x, y, paths, stops } = routeShape(trip, w, h)
+  const path = paths
     .map((day) => day.map((p, i) => (i ? 'L' : 'M') + x(p) + ' ' + y(p)).join(''))
     .join('')
-  const stops = new Map()
-  for (const p of dots) {
-    const key = x(p) + '/' + y(p)
-    if (!stops.get(key)?.visited) stops.set(key, p)
-  }
   // Align the graticule with geographic coordinates rather than the card edges.
   function grid(center, units, length, line) {
     const step = 2 ** Math.round(Math.log2(18 / units)) * units
@@ -95,11 +54,11 @@ function thumbnail(trip, wide) {
   return `<svg class="trip-trace" viewBox="0 0 ${w} ${h}" aria-hidden="true" fill="none">
     <path d="${meridians + parallels}" stroke="#d4e0da" stroke-width=".55"/>
     ${
-      points.length
+      path || stops.length
         ? `<path d="${path}" stroke="#ce674d" stroke-linejoin="round" stroke-width="1.6"/>`
         : `<circle cx="${w / 2}" cy="${h / 2}" r="8" stroke="#96b1a8"/><circle cx="${w / 2}" cy="${h / 2}" r="2" fill="#72998c"/>`
     }
-    ${[...stops.values()].map((p) => `<circle cx="${x(p)}" cy="${y(p)}" r="2.7" stroke="#bf583e" stroke-width="1.25" fill="${p.visited ? '#bf583e' : '#fff'}"/>`).join('')}
+    ${stops.map((p) => `<circle cx="${x(p)}" cy="${y(p)}" r="2.7" stroke="#bf583e" stroke-width="1.25" fill="${p.visited ? '#bf583e' : '#fff'}"/>`).join('')}
   </svg>`
 }
 
@@ -211,14 +170,14 @@ export function library(open, deleted, issue) {
   function parse(item) {
     return { ...item, trip: importTrip(item.trip, true) }
   }
-  const trips = readTrips()
+  const trips = issue ? [] : readTrips()
   const renderLocal = () => trips.map((t, i) => tripCard(t, i, trips.length === 1)).join('')
   dialog(
-    '我的旅行',
+    issue ? '公开路线' : '我的旅行',
     `
     <div class="trip-archive">${renderLocal()}</div>
     <p class="archive-state" role="status"></p>
-    <div class="archive-files">
+    <div class="archive-files" ${issue ? 'hidden' : ''}>
       <small>${storagePending() ? '未写入，请导出' : trips.length ? '本机 · ' + trips.length : ''}</small>
       <button data-act="restore" aria-label="导入备份">${icon('Upload', 15)}导入</button>
       ${trips.length ? `<button data-act="backup" aria-label="导出备份">${icon('Download', 15)}导出</button>` : ''}

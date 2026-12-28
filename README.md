@@ -6,6 +6,8 @@
 
 拖动地球或按 `/` 搜索城市。点国家时，优先展示点击位置附近的城市，再从常用目的地补足，最多显示五个。随机目的地从完整城市目录等概率抽取。首页左下角图层按钮切换自然、航拍和雾白。右侧日出按钮进入地平线近景，可停留、拖动，点地球图标回到全球视角。
 
+首页左下角显示站内的公开路线。点缩略图查看每天的站点，点右侧箭头或按键盘左右键翻页。未发布的本机行程只在「我的旅行」里显示。
+
 ## 安排行程
 
 1. 在日历上依次选择出发日和返程日。单日行程点两次同一天即可，最长 90 天。
@@ -32,7 +34,7 @@
 - 「我的旅行」支持 JSON 备份和恢复。导入时跳过相同 ID。备份包含笔记、所选路线和旧行程的定位记录，请妥善保管。
 - 在旅行缩略图下点分享按钮，核对公开范围，再用自己的 GitHub 账号提交 Issue。短路线自动填入正文，较长的路线需要复制后粘贴。保留预填标题及完整正文。每次提交生成独立的公开版本，本机修改不会自动更新它。
 - 打开「我的旅行」会先显示本机行程，再自动列出带作者名的公开路线。换设备后无需登录即可查看、复制链接或存为独立副本。公开内容包括日期、车站、住宿、笔记、打卡、标记和完整自驾轨迹。删除本机副本不会删除公开记录。关闭 Issue 后，下一次部署会从列表移除这份路线，GitHub 上仍可查看原内容。
-- GitHub Actions 在部署时从 [GitHub Issues](https://github.com/annncatto/roam/issues) 生成公开路线索引，作者取自 Issue 账号。分享链接使用 `?route=编号`。只有打开旅行库或分享链接时，浏览器才会读取本站的 `routes/index.json`。仓库需启用 Issues，网站无需保存令牌。若部署到自己的仓库，请修改 `src/public-routes.js` 的 `repo`。公开正文最多 60,000 字符，解压后的数据最多 1 MiB。超限时可改用 JSON 备份。
+- GitHub Actions 在部署时从 [GitHub Issues](https://github.com/annncatto/roam/issues) 生成公开路线索引，作者取自 Issue 账号。分享链接使用 `?route=编号`。首页只加载 `routes/home.json` 中的路线缩略图和摘要。打开路线或旅行库时才读取 `routes/index.json` 中的完整数据。仓库需启用 Issues，网站无需保存令牌。若部署到自己的仓库，请修改 `src/public-routes.js` 的 `repo`。公开正文最多 60,000 字符，解压后的数据最多 1 MiB。超限时可改用 JSON 备份。
 
 ## 地图联网
 
@@ -70,6 +72,7 @@ node scripts/leg-display.mjs
 node scripts/viewport.mjs
 node scripts/drive.mjs
 node scripts/public.mjs
+node scripts/home-routes.mjs
 node scripts/zoom.mjs
 npm run test:browser
 MOBILE=1 npm run test:browser
@@ -78,28 +81,29 @@ W=390 H=844 DPR=2 node scripts/performance.mjs
 SLOW_TEXTURES=1 node scripts/performance.mjs
 ```
 
-多选测试检查跨日标记、地图点选、批量加入和保存。分段测试检查逐段选择、跨站预览和配色。视野测试检查新增地点与返回日程时的镜头位置。历史轨迹测试验证旧记录可编辑，且无需读取定位。公开路线测试模拟本站的路线索引，验证不同作者和设备之间的副本，不会创建真实 Issue。缩放脚本可用 `TILE=/path/to/urban.pbf` 指定密集街区样本，在不同版本间重放同一组操作。性能脚本报告初始资源响应体大小、浏览器实际渲染器、WebGL 提交帧间隔和帧缓冲大小。桌面模拟小屏只能验证布局和资源选择。
+多选测试检查跨日标记、地图点选、批量加入和保存。分段测试检查逐段选择、跨站预览和配色。视野测试检查新增地点与返回日程时的镜头位置。历史轨迹测试验证旧记录可编辑，且无需读取定位。首页测试覆盖路线翻页、空列表与加载失败。公开路线测试模拟本站的路线索引，验证不同作者和设备之间的副本，不会创建真实 Issue。缩放脚本可用 `TILE=/path/to/urban.pbf` 指定密集街区样本，在不同版本间重放同一组操作。性能脚本报告初始资源响应体大小、浏览器实际渲染器、WebGL 提交帧间隔和帧缓冲大小。桌面模拟小屏只能验证布局和资源选择。
 
 GitHub Pages 的发布来源选 GitHub Actions。拉取请求运行单元测试和构建，合入 `main` 或创建、编辑、关闭、重开、转移、删除 Issue 时重新构建并发布 `dist/`。公开路线会在部署成功后更新。部署配置见 [pages.yml](.github/workflows/pages.yml)。
 
-| 目录或模块                                           | 维护内容                                     |
-| ---------------------------------------------------- | -------------------------------------------- |
-| `src/globe.js`、`terrain.js`、`cities.js`            | 透视投影、地形采样、国家拾取和城市检索       |
-| `src/camera.js`、`renderer.js`、`earth.frag`         | 轨道相机、纹理和光照                         |
-| `src/orbit.js`、`approach.js`、`map-motion.js`       | 日出、降落、路段镜头和方向动画               |
-| `src/card-motion.js`、`deck.css`                     | 行程浮卡手势与反馈                           |
-| `scripts/ablation.mjs`、`src/scene.js`               | 消融轮廓与目的地剪影                         |
-| `src/roads.js`、`roads.worker.js`、`leg-path.js`     | 视野内道路拼接、路径搜索与折线压缩           |
-| `src/basemap.js`、`basemap.worker.js`、`city-map.js` | 矢量瓦片、标注避让、地图叠层和滤镜           |
-| `src/setup.js`、`calendar.js`、`finder.js`、`day.js` | 创建旅行、选点、日程卡片和记录               |
-| `src/place-selection.js`                             | 行程日期标记、多选顺序和地点去重             |
-| `src/planner.js`、`itinerary.js`                     | 页面交互、跨日住宿和分段交通选择             |
-| `src/library.js`、`storage.js`、`trip-import.js`     | 旅行库、本机保存和导入检查                   |
-| `src/public-routes.js`、`scripts/build-routes.mjs`   | 公开路线压缩、GitHub 表单、索引构建和读取    |
-| `src/drive.js`、`track.js`、`track-map.js`           | 历史轨迹、分段显示和沿途标记                 |
-| `src/departure.js`                                   | 到发时间、浏览器内提醒和日历文件             |
-| `src/places.js`、`transit.js`                        | 地点供应源、站点网络与估时                   |
-| `public/cities/`、`places/`、`transit/`              | WGS84 坐标的城市索引、地点和按城市加载的线路 |
+| 目录或模块                                                              | 维护内容                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------- |
+| `src/globe.js`、`terrain.js`、`cities.js`                               | 透视投影、地形采样、国家拾取和城市检索       |
+| `src/camera.js`、`renderer.js`、`earth.frag`                            | 轨道相机、纹理和光照                         |
+| `src/orbit.js`、`approach.js`、`map-motion.js`                          | 日出、降落、路段镜头和方向动画               |
+| `src/card-motion.js`、`deck.css`                                        | 行程浮卡手势与反馈                           |
+| `scripts/ablation.mjs`、`src/scene.js`                                  | 消融轮廓与目的地剪影                         |
+| `src/roads.js`、`roads.worker.js`、`leg-path.js`                        | 视野内道路拼接、路径搜索与折线压缩           |
+| `src/basemap.js`、`basemap.worker.js`、`city-map.js`                    | 矢量瓦片、标注避让、地图叠层和滤镜           |
+| `src/setup.js`、`calendar.js`、`finder.js`、`day.js`                    | 创建旅行、选点、日程卡片和记录               |
+| `src/place-selection.js`                                                | 行程日期标记、多选顺序和地点去重             |
+| `src/planner.js`、`itinerary.js`                                        | 页面交互、跨日住宿和分段交通选择             |
+| `src/library.js`、`storage.js`、`trip-import.js`                        | 旅行库、本机保存和导入检查                   |
+| `src/home-routes.js`、`src/route-shape.js`、`scripts/route-preview.mjs` | 首页公开路线、缩略图投影与精简摘要           |
+| `src/public-routes.js`、`scripts/build-routes.mjs`                      | 公开路线压缩、GitHub 表单、索引构建和读取    |
+| `src/drive.js`、`track.js`、`track-map.js`                              | 历史轨迹、分段显示和沿途标记                 |
+| `src/departure.js`                                                      | 到发时间、浏览器内提醒和日历文件             |
+| `src/places.js`、`transit.js`                                           | 地点供应源、站点网络与估时                   |
+| `public/cities/`、`places/`、`transit/`                                 | WGS84 坐标的城市索引、地点和按城市加载的线路 |
 
 ## 数据署名
 

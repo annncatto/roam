@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#efeee9" />
     <title>Yaoye · 旅行地图</title>
-    <link rel="icon" href="./yaoye.svg" />
+    <link rel="icon" type="image/svg+xml" href="./lily.svg" />
   </head>
   <body>
     <main id="globe">
@@ -31,6 +31,10 @@
       </div>
       <button class="capsule trips"><i data-icon="BookOpen"></i><span>我的旅行</span></button>
       <button id="random" class="capsule"><i data-icon="Shuffle"></i>随机目的地</button>
+      <nav id="homeRoutes" aria-label="公开路线" hidden>
+        <button class="home-route" aria-live="polite"></button>
+        <button data-act="next-route" aria-label="下一条路线" hidden></button>
+      </nav>
       <div class="tools">
         <button class="capsule sunrise" aria-label="贴近日出" title="贴近日出" aria-pressed="false">
           <i data-icon="Sunrise"></i><i data-icon="Earth"></i>
