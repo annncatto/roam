@@ -33,6 +33,12 @@ await page.addInitScript(() => {
     return draw.apply(this, args)
   }
 })
+if (process.env.SLOW_TEXTURES) {
+  await page.route('**/earth-day*.avif', async (route) => {
+    await page.waitForTimeout(3200)
+    await route.continue()
+  })
+}
 await page.goto(process.env.URL || 'http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.pin')
 await page.waitForTimeout(2400)
@@ -85,7 +91,14 @@ for (const label of ['intro', 'idle', 'landing']) {
     [...new Set(data.map(([_, w, h]) => w + 'x' + h))],
   )
 }
-assert.ok(frames.length > 0, 'WebGL did not render')
+assert.ok(
+  frames.some((d) => d[3] === 'intro'),
+  'The intro did not render with WebGL',
+)
+assert.ok(
+  frames.some((d) => d[3] === 'landing'),
+  'The landing did not render with WebGL',
+)
 await page.waitForSelector('.cal-root')
 await page.click('[data-act=next]')
 await page.click('[data-act=next]')

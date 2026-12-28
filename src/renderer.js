@@ -1,4 +1,5 @@
 import fragment from './earth.frag?raw'
+import preview from './earth-preview.avif?inline'
 import { radians } from './camera'
 
 // Four bands of tileable noise for the brief close-range cloud pass.
@@ -90,6 +91,8 @@ export function createRenderer(canvas, redraw) {
   const compact =
     innerWidth < 740 || navigator.connection?.saveData || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 3200
   const suffix = compact ? '-sm.avif' : '.avif'
+  // The inline surface lets the sun and camera move before the large image arrives.
+  const coarse = load(preview)
   const surface = load('./earth-day' + suffix)
   const atmosphere = load('./clouds' + suffix)
   const p = program(gl),
@@ -169,6 +172,17 @@ export function createRenderer(canvas, redraw) {
     clouds = Infinity,
     regionTime = Infinity,
     request
+  coarse
+    .then((data) => {
+      if (ready || disposed || failed) {
+        data.close?.()
+        return
+      }
+      upload(0, data)
+      ready = true
+      redraw()
+    })
+    .catch(() => {})
   surface
     .then((data) => {
       upload(0, data)
@@ -176,7 +190,7 @@ export function createRenderer(canvas, redraw) {
       redraw()
     })
     .catch(() => {
-      failed = true
+      failed = !ready
       redraw()
     })
   atmosphere
