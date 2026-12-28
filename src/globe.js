@@ -97,10 +97,14 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     ctx.scale(scale, scale)
     wide = matchMedia('(min-width: 900px) and (min-aspect-ratio: 6/5)').matches
     cx = w * (wide ? 0.635 : 0.5)
-    cy = h / 2 + (wide ? 0 : small() ? 18 : 4)
+    // Stacked actions sit below the globe in portrait and beside it in landscape.
+    const beside = w >= 520 && w / h >= 1.4
+    const top = small() ? 138 : 110
+    const bottom = beside ? 42 : 138
     r = wide
       ? Math.min(w * 0.302, h * 0.456)
-      : Math.max(98, Math.min(small() ? w / 2 - 15 : w * 0.455, (h - (small() ? 205 : 182)) / 2))
+      : Math.max(82, Math.min(small() ? w / 2 - 15 : w * 0.455, (h - top - bottom) / 2))
+    cy = wide ? h / 2 : clamp(h / 2 + (small() ? 18 : 4), top + r, h - bottom - r)
     draw()
   }
   function paint(shape, fill, stroke, width) {

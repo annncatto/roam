@@ -92,7 +92,9 @@ async function check(mobile, state, link) {
   page.setDefaultTimeout(10000)
   page.on('pageerror', (e) => errors.push(e.message))
   if (!mobile) await page.addInitScript((data) => localStorage.setItem('roam.trips.v1', data), local)
-  const home = page.locator('#homeRoutes')
+  const random = page.locator('.home-actions #random')
+  const home = page.locator('.home-actions #homeRoutes')
+  const next = home.locator('[data-act=next-route]')
   const cards = home.locator('button[data-issue]')
   const activate = (button) => (mobile ? button.tap() : button.click())
   async function visibleCard(issue) {
@@ -100,6 +102,35 @@ async function check(mobile, state, link) {
     await card.waitFor()
     assert.equal(await cards.count(), 1)
     return card
+  }
+  async function checkLayout() {
+    const { width, height } = page.viewportSize()
+    await random.locator('span').waitFor()
+    const [button, routes] = await Promise.all([random.boundingBox(), home.boundingBox()])
+    const gap = routes.y - (button.y + button.height)
+    assert.ok(gap >= 0 && gap <= 6, `${width}px: expected 0–6px below random destination, got ${gap}px`)
+    for (const box of [button, routes]) {
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height)
+      if (mobile)
+        assert.ok(Math.abs(box.x + box.width / 2 - width / 2) <= 1, 'Expected centered controls')
+    }
+    if (!mobile) assert.ok(Math.abs(button.x - routes.x) <= 1, 'Expected left-aligned controls')
+    for (const control of [random, cards.first(), next]) {
+      const reachable = await control.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      })
+      assert.ok(reachable, `${width}px: blocked control ${control}`)
+    }
+  }
+  async function searchAndReturn(issue) {
+    await page.fill('#destination input', '东京')
+    await page.locator('.results button').first().waitFor()
+    await Promise.all([random.waitFor({ state: 'hidden' }), home.waitFor({ state: 'hidden' })])
+    await page.keyboard.press('Escape')
+    await page.locator('.results').waitFor({ state: 'hidden' })
+    await visibleCard(issue)
+    await checkLayout()
   }
   const unchanged = async () => {
     assert.equal(await page.evaluate(() => localStorage.getItem('roam.trips.v1')), mobile ? null : local)
@@ -138,13 +169,13 @@ async function check(mobile, state, link) {
       const first = await visibleCard(items[0])
       const peek = first.locator('.route-peek')
       assert.equal(await peek.isVisible(), false)
+      await checkLayout()
       if (mobile) {
         await page.setViewportSize({ width: 320, height: 568 })
         const city = first.locator('.route-city')
         assert.equal(await city.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
-        const random = await page.locator('#random').boundingBox()
-        const toolbar = await home.boundingBox()
-        assert.ok(toolbar.x + toolbar.width <= random.x)
+        await checkLayout()
+        await searchAndReturn(items[0])
         await page.setViewportSize({ width: 390, height: 844 })
       } else {
         await first.hover()
@@ -158,9 +189,9 @@ async function check(mobile, state, link) {
       }
       await unchanged()
       // Paging alone uses only the lightweight summaries.
-      const next = home.locator('[data-act=next-route]')
       await activate(next)
       await visibleCard(items[1])
+      await searchAndReturn(items[1])
       assert.equal(indexReads, 0)
       for (const issue of [items[1], items[0]]) {
         const card = await visibleCard(issue)

@@ -39,7 +39,7 @@ export function homeRoutes(open) {
       'aria-label',
       `公开路线，${city}，${days} 天，${stops} 站，作者 ${author}，${start}`,
     )
-    card.innerHTML = `${icon('Route', 17)}<span class="route-city">${esc(city)}</span>
+    card.innerHTML = `${icon('Route', 18)}<span class="route-city">${esc(city)}</span>
       <small>${esc(days)} 天<span> · ${esc(stops)} 站</span></small>
       <span class="route-peek" aria-hidden="true">
         ${trace(route)}
