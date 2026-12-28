@@ -50,6 +50,7 @@ console.log(
   resources.reduce((sum, r) => sum + r[1], 0),
   resources,
 )
+if (process.env.SLOW_TEXTURES) await page.unrouteAll({ behavior: 'wait' })
 await page.fill('input', '青岛')
 await page.keyboard.press('Enter')
 await page.waitForSelector('#globe[hidden]', { state: 'attached' })
