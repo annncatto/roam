@@ -24,11 +24,33 @@ export function ease(t) {
   const x = clamp01(t)
   return x * x * x * (10 + x * (-15 + 6 * x))
 }
-export function descent(city, radius) {
+export function descent(city, radius, zoom = 1) {
   const pixelsPerKm =
     (256 * 2 ** (city.zoom || 12)) / (2 * Math.PI * earthRadius * Math.cos(city.lat * radians))
   // Match the local tangent plane to the Mercator map's scale at the final latitude.
   const finalAltitude = (aperture * radius) / pixelsPerKm
   return (t) =>
-    Math.exp(Math.log(earthRadius * (orbitDistance - 1)) * (1 - t) + Math.log(finalAltitude) * t)
+    Math.exp(
+      Math.log((earthRadius * (orbitDistance - 1)) / zoom) * (1 - t) + Math.log(finalAltitude) * t,
+    )
+}
+
+// Solve the camera latitude first so the point under the cursor keeps the
+// same world latitude. Then align its longitude, including at high latitudes.
+export function anchoredRotation([lng, lat], x, y, previousLatitude) {
+  const [lambda, phi] = perspective(orbitDistance).invert(x, y)
+  const px = Math.cos(phi) * Math.sin(lambda),
+    py = Math.sin(phi),
+    pz = Math.cos(phi) * Math.cos(lambda)
+  const rise = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat * radians) / Math.hypot(py, pz))))
+  const offset = Math.atan2(py, pz)
+  const roots = [rise, Math.PI - rise, -Math.PI - rise].map((theta) => (theta - offset) / radians)
+  const best = roots.reduce((a, b) =>
+    Math.abs(a - previousLatitude) < Math.abs(b - previousLatitude) ? a : b,
+  )
+  const tilt = Math.min(80, Math.max(-80, best))
+  return [
+    lng - Math.atan2(px, pz * Math.cos(tilt * radians) - py * Math.sin(tilt * radians)) / radians,
+    tilt,
+  ]
 }

@@ -1,9 +1,11 @@
-import { geoProjection, geoInterpolate, geoPath, geoGraticule10, geoContains, geoDistance } from 'd3-geo'
+import { geoProjection, geoPath, geoGraticule10, geoContains, geoDistance } from 'd3-geo'
 import { mesh, feature } from 'topojson-client'
 import { terrain } from './terrain'
 import { createRenderer } from './renderer'
-import { aperture, orbitDistance, earthRadius, ease, perspective, descent } from './camera'
+import { aperture, orbitDistance, ease, perspective, anchoredRotation } from './camera'
 import world from './earth.json'
+import { orbitPose, fullPose, dawn, openingTime } from './orbit'
+import { approach } from './approach'
 
 import { $, esc } from './ui'
 const borders = mesh(world, world.objects.countries, (a, b) => a !== b)
@@ -40,7 +42,11 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     fly,
     paused = false
   const buttons = new Map()
-  let layer, renderer, release, animationFrame
+  let layer,
+    renderer,
+    release,
+    animationFrame,
+    landed = false
   try {
     renderer = createRenderer($('#planet'), draw)
   } catch (error) {
@@ -52,17 +58,47 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   const small = () => w < 650
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const pointers = new Map()
-  let opening = reduced ? 1 : 0,
+  const sunrise = $('.sunrise')
+  sunrise.hidden = !renderer
+  let opening = reduced || !renderer ? 1 : 0,
     arrival = 0,
     flight,
-    begin,
+    shot,
     wide
   function finishIntro() {
+    shot = null
     opening = 1
+    globe.style.removeProperty('--hud')
+    sunrise.setAttribute('aria-pressed', 'false')
+    sunrise.title = sunrise.ariaLabel = '贴近日出'
     scene.classList.remove('opening')
     draw()
   }
-  if (!reduced) scene.classList.add('opening')
+  function orbitTo(end, duration) {
+    fly = null
+    hover = null
+    zoom = 1
+    scene.classList.add('opening')
+    sunrise.setAttribute('aria-pressed', 'true')
+    sunrise.title = sunrise.ariaLabel = '回到全球视角'
+    shot = {
+      from: opening,
+      end,
+      duration: reduced ? 0 : duration,
+      start: opening === 0 ? null : performance.now(),
+    }
+    if (!shot.duration) {
+      opening = end
+      shot = null
+      if (end === 1) finishIntro()
+      else draw()
+    }
+  }
+  if (opening === 0) orbitTo(1, openingTime)
+  sunrise.onclick = () => orbitTo(opening < 1 ? 1 : dawn, opening < 1 ? 1450 : 2350)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && opening < 1) finishIntro()
+  })
   document.addEventListener('focusin', (e) => {
     if (e.target.closest('#destination') && opening < 1) finishIntro()
   })
@@ -79,7 +115,7 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     cy = h / 2 + (wide ? 0 : small() ? 18 : 4)
     r = wide
       ? Math.min(w * 0.302, h * 0.456)
-      : Math.max(98, Math.min(w * (small() ? 0.55 : 0.455), (h - (small() ? 205 : 182)) / 2))
+      : Math.max(98, Math.min(small() ? w / 2 - 15 : w * 0.455, (h - (small() ? 205 : 182)) / 2))
     draw()
   }
   function paint(shape, fill, stroke, width) {
@@ -110,15 +146,17 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   }
   function draw() {
     if (paused) return
-    const orbit = ease(opening)
+    const orbit = ease((opening - 0.65) / 0.35)
     const centre = flight?.point || [lon, lat]
-    const x = cx + w * 0.025 * (1 - orbit) + (flight?.dx || 0)
-    const y = cy + h * 0.075 * (1 - orbit) + (flight?.dy || 0)
-    const focal = r * aperture * zoom
-    const distance = flight?.distance ?? orbitDistance + 5.6 * (1 - orbit)
+    const pose = opening < 1 ? orbitPose(opening, w, h, cx, cy, r) : fullPose(cx, cy, r, zoom)
+    const x = pose.x + (flight?.dx || 0),
+      y = pose.y + (flight?.dy || 0)
+    const focal = pose.focal,
+      distance = flight?.distance ?? pose.distance
     const R = focal / Math.sqrt(distance * distance - 1)
-    const longitude = centre[0] - 52 * (1 - orbit)
-    const latitude = centre[1] + 12 * (1 - orbit)
+    const longitude = centre[0] + pose.yaw,
+      latitude = centre[1] + pose.pitch
+    if (opening < 1) globe.style.setProperty('--hud', orbit)
     const rendered = renderer?.draw({
       width: w,
       height: h,
@@ -130,8 +168,16 @@ export function initGlobe(select, selectCountry, expandAtlas) {
       distance,
       opening,
       arrival,
-      moving: !!fly || !!flight || opening < 1 || pointers.size > 0,
+      moving: !!fly || !!flight || !!shot || pointers.size > 0,
     })
+    if (opening < 1 && !rendered) {
+      if (renderer?.failed) {
+        sunrise.hidden = true
+        finishIntro()
+      }
+      return
+    }
+    if (shot && shot.start == null) shot.start = performance.now()
     scene.classList.toggle('zoomed', zoom > 1.13)
     project.translate([x, y]).scale(R).rotate([-longitude, -latitude, 0])
     ctx.clearRect(0, 0, w, h)
@@ -157,18 +203,23 @@ export function initGlobe(select, selectCountry, expandAtlas) {
         paint(land, '#d7d3c8', '#526974', 0.8)
       ctx.restore()
     }
-    const visibility = ease((opening - 0.54) / 0.46) * (1 - ease(arrival / 0.18))
+    if (flight?.point) {
+      flight.sight(ctx, flight, x, y)
+      globe.classList.toggle('handoff', arrival > 0.505)
+      if (!rendered) globe.style.opacity = 1 - ease((arrival - 0.56) / 0.37)
+    }
+    const visibility = ease((opening - 0.8) / 0.2) * (1 - ease(arrival / 0.18))
     pins.style.opacity = visibility
     if (visibility <= 0) return
     ctx.globalAlpha = visibility
-    if (zoom < 1.13) {
+    if (zoom < 1.13 && !flight) {
       ctx.save()
       ctx.translate(x, y)
       const edge = R + (small() ? 10 : 16)
       disc(0, 0, edge, null, '#171b2233', 0.7)
       ctx.rotate((orbit - 1) * 1.2)
       for (let i = 0; i < 144; i++) {
-        const span = i % 36 === 0 ? 11 : i % 6 === 0 ? 6 : 2
+        const span = i % 36 === 0 ? (small() && i % 72 === 0 ? 4 : 11) : i % 6 === 0 ? 6 : 2
         ctx.beginPath()
         ctx.moveTo(edge, 0)
         ctx.lineTo(edge + span, 0)
@@ -189,7 +240,7 @@ export function initGlobe(select, selectCountry, expandAtlas) {
       paint(borders, null, '#22273970', 0.55)
       if (hover) paint(hover, '#ff00221c', '#ff0025', 1.15)
     }
-    if (flight || opening < 0.6) return
+    if (flight || opening < 0.8) return
     const taken = [],
       active = new Set()
     for (const city of ranked) {
@@ -236,26 +287,25 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     if (document.hidden) return
     const dt = Math.min(80, now - frame)
     // Full cadence during play. Slow rotation needs only a fraction of a pixel per frame.
-    const animated = fly || flight || opening < 1
+    const animated = fly || flight || shot
     if (dt < (renderer && animated ? 7 : 30)) return
     frame = now
     if (flight) {
-      arrival = Math.min(1, (now - flight.start) / 1900)
-      flight.point = flight.arc(ease(arrival / 0.51))
-      zoom = flight.zoom + (1 - flight.zoom) * ease(arrival / 0.45)
-      const drop = ease((arrival - 0.24) / 0.76)
-      flight.distance = 1 + flight.height(drop) / earthRadius
-      const mobile = w <= 700
-      flight.dx = (w / 2 - cx + (mobile ? 0 : 183)) * drop
-      flight.dy = (h / 2 - cy - (mobile ? Math.min(h * 0.2, 190) : 0)) * drop
-      globe.style.opacity = 1 - ease((arrival - 0.76) / 0.24)
+      Object.assign(flight, flight.sample(now, w, h, cx, cy))
+      arrival = flight.t
+      zoom = flight.zoom
       draw()
       if (arrival === 1) flight.done()
-    } else if (opening < 1) {
-      begin ??= now
-      opening = Math.min(1, (now - begin) / 2200)
-      if (opening === 1) finishIntro()
-      else draw()
+    } else if (shot) {
+      if (shot.start == null) return
+      const t = clamp((now - shot.start) / shot.duration, 0, 1)
+      opening = shot.from + (shot.end - shot.from) * t
+      if (t === 1) {
+        opening = shot.end
+        shot = null
+        if (opening === 1) return finishIntro()
+      }
+      draw()
     } else if (fly) {
       const t = clamp((now - fly.start) / fly.duration, 0, 1),
         f = 1 - (1 - t) ** 3
@@ -300,15 +350,27 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   function magnify(f, x = cx, y = cy) {
     fly = null
     idle = performance.now() + 6000
-    const a = project.invert([x, y])
-    zoom = clamp(zoom * f, 0.68, 7)
-    if (zoom > 1.3) expandAtlas()
-    const b = project.scale(r * zoom).invert([x, y])
-    if (Math.hypot(x - cx, y - cy) < r * zoom * 0.95) {
-      lon = angle(lon + angle(a[0] - b[0]))
-      lat = clamp(lat + a[1] - b[1], -80, 80)
+    if (opening < 1) finishIntro()
+    const old = zoom
+    const updated = clamp(zoom * f, 0.68, 7)
+    if (updated === old) return
+    const cursor = Math.hypot(x - cx, y - cy)
+    if (cursor < r * Math.min(old, updated) * 0.99) {
+      const fixed = project.invert([x, y])
+      const [lng, tilt] = anchoredRotation(
+        fixed,
+        (x - cx) / (r * updated),
+        (cy - y) / (r * updated),
+        lat,
+      )
+      lon = angle(lng)
+      lat = tilt
     }
-    draw()
+    zoom = updated
+    if (old <= 1.3 && zoom > 1.3) expandAtlas()
+    hover = null
+    project.scale(r * zoom).rotate([-lon, -lat, 0])
+    nextFrame()
   }
   function locate(x, y) {
     if (Math.hypot(x - cx, y - cy) > r * zoom) return
@@ -326,12 +388,13 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   let moved = false,
     start
   canvas.onpointerdown = (e) => {
-    if (opening < 1) finishIntro()
+    const skipped = opening < 1 && !!shot
+    if (skipped) finishIntro()
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, e)
     fly = null
     hover = null
-    moved = pointers.size > 1
+    moved = skipped || pointers.size > 1
     start = e
   }
   canvas.onpointermove = (e) => {
@@ -339,6 +402,7 @@ export function initGlobe(select, selectCountry, expandAtlas) {
       x = e.clientX,
       y = e.clientY
     if (!prev) {
+      if (opening < 1) return
       const focus = locate(x, y)
       if (focus !== hover) {
         hover = focus
@@ -350,9 +414,10 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     pointers.set(e.pointerId, e)
     if (!moved) return
     if (pointers.size > 1) {
+      if (opening < 1) return finishIntro()
       const other = [...pointers.values()].find((p) => p !== e)
       const gap = (p) => Math.max(10, Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY))
-      magnify(gap(e) / gap(prev))
+      magnify(gap(e) / gap(prev), (other.clientX + x) / 2, (other.clientY + y) / 2)
       return
     }
     lon = angle(lon - ((x - prev.clientX) * 66) / (r * zoom))
@@ -367,7 +432,7 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   canvas.onpointerup = async (e) => {
     pointers.delete(e.pointerId)
     idle = performance.now() + 4200
-    if (moved) {
+    if (moved || opening < 1) {
       draw()
       return
     }
@@ -401,7 +466,7 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    if (opening < 1) finishIntro()
+    if (opening < 1) return shot ? finishIntro() : orbitTo(1, 1000)
     magnify(Math.exp(-clamp(e.deltaY, -120, 120) * 0.002), e.clientX, e.clientY)
   }
   canvas.onkeydown = (e) => {
@@ -432,20 +497,28 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     land(city) {
       if (reduced) return Promise.resolve()
       fly = null
-      opening = 1
+      if (opening < 1) finishIntro()
       hover = null
-      scene.classList.remove('opening')
-      renderer?.approach(city)
+      const lens = approach(city, [lon, lat], r, zoom, landed)
+      landed = true
       return new Promise((resolve) => {
-        const timeout = setTimeout(() => flight?.done(), 1980)
+        const finish = () => flight?.done()
+        const timeout = setTimeout(finish, lens.duration + 80)
+        const skip = (e) => {
+          if (e.type !== 'keydown' || e.key === 'Escape') finish()
+        }
+        document.addEventListener('keydown', skip)
+        document.addEventListener('pointerdown', skip)
+        document.addEventListener('wheel', skip, { passive: true })
         flight = {
-          start: performance.now(),
-          height: descent(city, r),
-          arc: geoInterpolate([lon, lat], [city.lon, city.lat]),
-          zoom,
+          ...lens,
           done() {
             clearTimeout(timeout)
-            renderer?.cancel()
+            document.removeEventListener('keydown', skip)
+            document.removeEventListener('pointerdown', skip)
+            document.removeEventListener('wheel', skip)
+            lens.clear()
+            globe.classList.remove('handoff')
             flight = null
             arrival = 0
             zoom = 1

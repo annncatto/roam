@@ -29,8 +29,8 @@ function noise() {
   return pixels
 }
 
-function load(url, signal) {
-  return fetch(url, { signal })
+function load(url) {
+  return fetch(url)
     .then((r) => {
       if (!r.ok) throw Error('Texture not available')
       return r.blob()
@@ -38,25 +38,6 @@ function load(url, signal) {
     .then((blob) => createImageBitmap(blob))
 }
 
-async function region(city, signal) {
-  const x = Math.floor(256 * (0.5 + city.lon / 360)) - 1
-  const y = Math.floor(256 * (0.5 - Math.asinh(Math.tan(city.lat * radians)) / (2 * Math.PI))) - 1
-  const sheet = document.createElement('canvas')
-  sheet.width = sheet.height = 768
-  const ctx = sheet.getContext('2d')
-  const url =
-    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief/default/GoogleMapsCompatible_Level8/8/'
-  await Promise.all(
-    Array.from({ length: 9 }, async (_, i) => {
-      const u = i % 3,
-        v = Math.floor(i / 3)
-      const image = await load(url + (y + v) + '/' + ((x + u + 256) % 256) + '.jpeg', signal)
-      ctx.drawImage(image, u * 256, v * 256)
-      image.close()
-    }),
-  )
-  return { x, y, image: sheet }
-}
 const vertex = `#version 300 es
 void main(){
  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
@@ -122,7 +103,7 @@ export function createRenderer(canvas, redraw) {
         steady = 0
       }
     }
-    const maximum = moving ? 4200000 : 5200000
+    const maximum = 4200000
     return Math.min(2, devicePixelRatio, Math.sqrt(maximum / (width * height))) * (moving ? quality : 1)
   }
   for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
@@ -130,16 +111,16 @@ export function createRenderer(canvas, redraw) {
     params[name] = gl.getUniformLocation(p, name)
   }
   const single = (name, n) => gl.uniform1f(params[name], n)
-  const textures = ['surfaceMap', 'cloudMap', 'regionMap', 'noiseMap'].map((name, i) => {
+  const textures = ['surfaceMap', 'cloudMap', 'noiseMap'].map((name, i) => {
     const obj = gl.createTexture()
     gl.activeTexture(gl.TEXTURE0 + i)
     gl.bindTexture(gl.TEXTURE_2D, obj)
     if (i < 2 && anisotropic)
       gl.texParameterf(gl.TEXTURE_2D, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, samples)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, i === 3 ? gl.REPEAT : gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, i === 2 ? gl.REPEAT : gl.CLAMP_TO_EDGE)
     gl.uniform1i(params[name], i)
-    const n = i === 3 ? 256 : 1
+    const n = i === 2 ? 256 : 1
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
@@ -149,7 +130,7 @@ export function createRenderer(canvas, redraw) {
       0,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      i === 3 ? noise() : new Uint8Array(4),
+      i === 2 ? noise() : new Uint8Array(4),
     )
     gl.generateMipmap(gl.TEXTURE_2D)
     return obj
@@ -169,9 +150,7 @@ export function createRenderer(canvas, redraw) {
   let ready = false,
     failed = false,
     disposed = false,
-    clouds = Infinity,
-    regionTime = Infinity,
-    request
+    clouds = Infinity
   coarse
     .then((data) => {
       if (ready || disposed || failed) {
@@ -212,33 +191,11 @@ export function createRenderer(canvas, redraw) {
     },
     dispose() {
       disposed = true
-      request?.abort()
       canvas.width = canvas.height = 1
       canvas.onwebglcontextlost = null
       textures.forEach((t) => gl.deleteTexture(t))
       gl.useProgram(null)
       gl.deleteProgram(p)
-    },
-    approach(city) {
-      if (!ready || navigator.connection?.saveData) return
-      request?.abort()
-      regionTime = Infinity
-      const ctrl = (request = new AbortController())
-      region(city, ctrl.signal)
-        .then(({ x, y, image }) => {
-          if (ctrl.signal.aborted) {
-            image.close?.()
-            return
-          }
-          upload(2, image)
-          gl.uniform2f(params.regionOrigin, x, y)
-          regionTime = performance.now()
-        })
-        .catch(() => {})
-    },
-    cancel() {
-      request?.abort()
-      regionTime = Infinity
     },
     draw({ width, height, cx, cy, lon, lat, focal, distance, opening, arrival, moving }) {
       if (!ready) return false
@@ -265,11 +222,10 @@ export function createRenderer(canvas, redraw) {
         'cloudAlpha',
         clouds === Infinity ? 0 : moving ? Math.min(1, Math.max(0, (now - clouds) / 270)) : 1,
       )
-      single('regionAlpha', Math.min(1, Math.max(0, (now - regionTime) / 160)))
 
       // Avoid shading open space outside the atmosphere.
       const halo = 1 + 350 / 6371
-      if (distance > halo) {
+      if (opening >= 0.77 && distance > halo) {
         const edge = (ratio * focal * halo) / Math.sqrt(distance * distance - halo * halo) + 2
         gl.enable(gl.SCISSOR_TEST)
         gl.scissor(

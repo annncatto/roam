@@ -133,9 +133,13 @@ async function selectCity(city, trip) {
   const flight = (moving ? globe.land(city) : Promise.resolve()).then(globe.pause)
   try {
     const { openPlanner } = await import('./planner')
-    $('#planner').hidden = false
+    const planner = $('#planner')
+    // A tap that skips descent must not select a marker behind the clouds.
+    planner.inert = moving
+    planner.hidden = false
     clean = openPlanner(city, trip, goHome, showTrips)
     await flight
+    planner.inert = false
     $('#globe').hidden = true
     document.body.classList.remove('depart')
   } catch (err) {
@@ -175,6 +179,6 @@ async function showTrips() {
 $('.trips').onclick = showTrips
 $('.about').onclick = () =>
   dialog(
-    'Roam',
-    `<p>旅行和打卡记录保存在当前浏览器。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a> · GIBS<br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
+    'Yaoye',
+    `<p>旅行和打卡记录保存在当前浏览器。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
   )

@@ -1,7 +1,7 @@
 {
   "name": "roam",
   "version": "1.0.0",
-  "description": "Roam · 旅行地图",
+  "description": "Yaoye · 旅行地图",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "dev": "vite",

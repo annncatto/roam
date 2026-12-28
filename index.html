@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#efeee9" />
-    <title>Roam · 旅行地图</title>
-    <link rel="icon" href="./roam.svg" />
+    <title>Yaoye · 旅行地图</title>
+    <link rel="icon" href="./yaoye.svg" />
   </head>
   <body>
     <main id="globe">
@@ -14,7 +14,7 @@
         <canvas id="controls" aria-label="世界地图" tabindex="0"></canvas>
         <div id="pins"></div>
       </div>
-      <button class="brand" aria-label="Roam 首页">ROAM</button>
+      <button class="brand" aria-label="Yaoye 首页"><img src="/src/wordmark.svg" alt="Yaoye" /></button>
       <div id="destination" class="pop">
         <form class="capsule" role="search">
           <i data-icon="Search"></i
@@ -32,6 +32,9 @@
       <button class="capsule trips"><i data-icon="BookOpen"></i><span>我的旅行</span></button>
       <button id="random" class="capsule"><i data-icon="Shuffle"></i>随机目的地</button>
       <div class="tools">
+        <button class="capsule sunrise" aria-label="贴近日出" title="贴近日出" aria-pressed="false">
+          <i data-icon="Sunrise"></i><i data-icon="Earth"></i>
+        </button>
         <button class="capsule reset" aria-label="回到初始视角" title="回到初始视角">
           <i data-icon="Compass"></i>
         </button>

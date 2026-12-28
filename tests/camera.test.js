@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { geoDistance, geoProjection } from 'd3-geo'
+import { approach } from '../src/approach.js'
+import { orbitPose, dawn, openingTime } from '../src/orbit.js'
 import {
+  anchoredRotation,
   aperture,
   descent,
   earthRadius,
@@ -36,6 +40,46 @@ test('Perspective projection round-trips visible longitudes and latitudes in rad
   near(east, (aperture * 0.5) / (orbitDistance - Math.cos(30 * radians)))
   near(north, 0)
   assert.ok(project(0, 30 * radians)[1] > 0)
+})
+
+test('Zoom keeps the same geographic point under the cursor, including across the date line', () => {
+  const projection = geoProjection(perspective(orbitDistance)).translate([0, 0])
+  for (const [lon, lat, x, y, before, after] of [
+    [90, 30, 0, 0, 1, 7],
+    [0, 0, 0.45, 0.6, 1, 7],
+    [179, 21, 0.4, -0.2, 1, 1.35],
+    [-179, -46, -0.5, -0.32, 2, 1],
+    [10, 76, -0.25, 0.4, 1, 1.5],
+    [-40, -75, 0.2, -0.35, 1, 2],
+    [10, 45, 0.975, -0.02, 1, 1.4],
+  ]) {
+    // D3 screen coordinates point down, while the camera's vertical axis points up.
+    projection.scale(before).rotate([-lon, -lat])
+    const anchor = projection.invert([x, y])
+    const [nextLon, nextLat] = anchoredRotation(anchor, x / after, -y / after, lat)
+    projection.scale(after).rotate([-nextLon, -nextLat])
+    const [u, v] = projection(anchor)
+    near(u, x)
+    near(v, y)
+    near(geoDistance(projection.invert([x, y]), anchor), 0)
+  }
+})
+
+test('Anchoring beyond either pole stays on the nearest rotation and respects tilt limits', () => {
+  const projection = geoProjection(perspective(orbitDistance)).translate([0, 0])
+  for (const sign of [-1, 1]) {
+    const lat = sign * 74
+    const cursor = [0.1, -sign * 0.6]
+    projection.scale(1).rotate([-170, -lat])
+    const anchor = projection.invert(cursor)
+    const [lon, tilt] = anchoredRotation(anchor, cursor[0] / 1.05, -cursor[1] / 1.05, lat)
+    assert.ok(geoDistance([170, lat], [lon, tilt]) < 3 * radians)
+    projection.scale(1.05).rotate([-lon, -tilt])
+    near(geoDistance(projection.invert(cursor), anchor), 0)
+    const [boundedLon, boundedTilt] = anchoredRotation(anchor, cursor[0] / 1.35, -cursor[1] / 1.35, lat)
+    assert.ok(Number.isFinite(boundedLon))
+    near(boundedTilt, sign * 80)
+  }
 })
 
 test('A tangent ray meets the visible horizon at the unit circle', () => {
@@ -83,6 +127,26 @@ test('Descent starts in orbit and ends at the local Web Mercator pixel scale', (
   }
 })
 
+test('Descent preserves the initial high zoom and reaches the same city scale without backing out', () => {
+  const radius = 340
+  const city = { lat: 69, zoom: 13 }
+  const finalScale = (256 * 2 ** city.zoom) / (2 * Math.PI * earthRadius * Math.cos(city.lat * radians))
+  for (const zoom of [1.35, 4, 7]) {
+    const height = descent(city, radius, zoom)
+    const distance = 1 + (height(0) * zoom) / earthRadius
+    near(distance, orbitDistance)
+    near((radius * aperture * zoom) / Math.sqrt(distance ** 2 - 1), radius * zoom)
+
+    // The approach multiplies both focal length and altitude by the lens zoom.
+    // Their ratio is the centre scale in screen pixels per kilometre.
+    const scale = (t) => (radius * aperture) / height(t)
+    near(scale(0), (radius * aperture * zoom) / (earthRadius * (orbitDistance - 1)))
+    for (let i = 1; i <= 40; i++) assert.ok(scale(i / 40) > scale((i - 1) / 40))
+    near(scale(0.5), Math.sqrt(scale(0) * finalScale))
+    near(scale(1), finalScale)
+  }
+})
+
 test('Camera easing is monotone and holds still beyond both endpoints', () => {
   near(ease(-0.25), 0)
   near(ease(0), 0)
@@ -90,4 +154,50 @@ test('Camera easing is monotone and holds still beyond both endpoints', () => {
   near(ease(1), 1)
   near(ease(1.25), 1)
   for (let i = 1; i <= 100; i++) assert.ok(ease(i / 100) > ease((i - 1) / 100))
+})
+
+test('The horizon pulls back to the same lens used to pick cities', () => {
+  assert.ok(openingTime < 5000)
+  for (const [w, h, cx, cy, r] of [
+    [1360, 816, 864, 408, 372],
+    [390, 844, 195, 440, 180],
+  ]) {
+    let previous = Infinity
+    for (let step = 0; step <= 100; step++) {
+      const { focal, distance } = orbitPose(step / 100, w, h, cx, cy, r)
+      const radius = focal / Math.sqrt(distance ** 2 - 1)
+      assert.ok(radius <= previous + 1e-7)
+      previous = radius
+    }
+    const sunrise = orbitPose(dawn, w, h, cx, cy, r)
+    const top = sunrise.y - sunrise.focal / Math.sqrt(sunrise.distance ** 2 - 1)
+    assert.ok(top > 0 && top < h / 2)
+    const end = orbitPose(1, w, h, cx, cy, r)
+    near(end.x, cx)
+    near(end.y, cy)
+    near(end.distance, orbitDistance)
+    near(end.focal, r * aperture)
+    near(end.yaw, 0)
+    near(end.pitch, 0)
+  }
+})
+
+test('Descent follows the short arc across the date line and meets the map at its padded centre', () => {
+  const city = { lon: -177, lat: 38, zoom: 13 }
+  for (const repeat of [false, true]) {
+    const lens = approach(city, [176, 42], 330, 3, repeat)
+    assert.ok(repeat ? lens.duration <= 1300 : lens.duration < 2400)
+    const sample = (t) => lens.sample(lens.start + t * lens.duration, 1360, 816, 864, 408)
+    near(sample(0).zoom, 3)
+    assert.ok(Math.abs(sample(0.14).point[0]) > 176)
+    near(sample(0.5).point[0], city.lon)
+    const end = sample(1.01)
+    near(end.point[1], city.lat)
+    near(end.dx + 864, 1360 / 2 + 183)
+    near(end.dy, 0)
+    near(end.scale, 1)
+    const mobile = lens.sample(lens.start + lens.duration + 1, 390, 844, 195, 440)
+    near(mobile.dy + 440, 844 * 0.3)
+    near(mobile.dx, 0)
+  }
 })

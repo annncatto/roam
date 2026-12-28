@@ -1,8 +1,8 @@
 #version 300 es
 precision highp float;
-uniform sampler2D surfaceMap, cloudMap, regionMap, noiseMap;
-uniform vec2 anchor, viewAngles, regionOrigin;
-uniform float focal, distanceToCenter, clockTime, opening, arrival, regionAlpha, cloudAlpha;
+uniform sampler2D surfaceMap, cloudMap, noiseMap;
+uniform vec2 anchor, viewAngles;
+uniform float focal, distanceToCenter, clockTime, opening, arrival, cloudAlpha;
 uniform int theme;
 out vec4 outputColor;
 const float PI=3.14159265358979;
@@ -13,47 +13,97 @@ vec2 latlong(vec3 n){
   return vec2(atan(n.x,c*n.z-s*n.y)+viewAngles.x,asin(clamp(c*n.y+s*n.z,-1.,1.)));
 }
 vec2 uv(vec2 a){return vec2(a.x/(2.*PI)+.5,.5-a.y/PI);}
-vec2 mercator(vec2 a){
-  return vec2(fract(.5+a.x/(2.*PI)),.5-asinh(tan(clamp(a.y,-1.484,1.484)))/(2.*PI));
+// Two decks at different distances provide optical flow. Each sample combines
+// four precomputed frequency bands. The camera crosses a break in the clouds.
+float density(vec2 p){
+  vec4 n=texture(noiseMap,p);
+  return dot(n,vec4(.49,.27,.16,.08));
 }
-// Integrate four advected cloud strata as the camera descends through them.
-float vapour(vec2 p){
-  vec4 n=texture(noiseMap,p*.013);
-  return dot(n,vec4(.52,.25,.15,.08));
-}
-float deck(vec2 slope,float height){
-  float sum=0.;
-  for(int i=0;i<4;i++){
-    float level=6.+float(i)*4.;
-    float gap=height-level;
-    vec2 coord=slope*gap+vec2(12.5*float(i),clockTime*.24);
-    vec2 swirl=texture(noiseMap,coord*.0023).rg-vec2(.5);
-    vec2 warped=coord+swirl*6.;
-    float plume=.65*vapour(warped)+.25*vapour(warped*3.4)+.1*vapour(warped*11.5);
-    float mist=smoothstep(.39,.72,plume);
-    sum+=(1.-sum)*mist*smoothstep(0.,10.,gap)*.93;
-  }
-  return sum;
+vec4 layers(vec2 slope,float phase){
+  float u=clamp((phase-.24)/.71,0.,1.);
+  float altitude=exp2(3.6*(1.-u));
+  vec2 ground=slope*altitude;
+  vec2 drift=vec2(.085,-.045)*u;
+  vec2 p=ground*.31+vec2(.39,.24)+drift;
+  vec2 warp=texture(noiseMap,p*.39).xy-.5;
+  float low=density(p+warp*.125);
+  float fine=density(p*4.77+warp*.32);
+  float high=density(mat2(.8,-.6,.6,.8)*(ground-slope*1.2)*.43+vec2(.47,.12)+drift*1.35);
+  float cirrus=texture(cloudMap,vec2(.45,.17)+p*.12).r;
+  float body=low*.37+fine*.15+high*.26+cirrus*.22;
+  float thickness=smoothstep(.33,.74,body);
+  float rim=clamp(.5+(fine-low)*.95,0.,1.);
+  vec3 color=mix(vec3(.37,.52,.69),vec3(.98,.98,.99),thickness*.78+rim*.22);
+  float edge=length(slope*vec2(.9,1.12));
+  float advance=phase+(.5-body)*.29-edge*.26;
+  // Start the wipe early once one source texel spans several pixels.
+  float footprint=2.*PI*focal/(float(textureSize(surfaceMap,0).x)*(distanceToCenter-1.));
+  float entry=.329-.067*smoothstep(1.5,3.1,footprint);
+  float veil=smoothstep(entry,.446,phase+(body-.5)*.132);
+  float reveal=smoothstep(.57,.805,advance);
+  return vec4(color,veil*(1.-reveal));
 }
 void main(){
   vec2 slope=(gl_FragCoord.xy-anchor)/focal;
   float D=distanceToCenter;
   float h=(D-1.)*R;
+  vec4 sky=vec4(0.);
+  if(arrival>.225){
+    sky=layers(slope,arrival);
+    // No surface sampling during the close cloud pass. The alpha channel
+    // reveals the actual street tiles beneath the lens, starting at the target.
+    if(arrival>.511){
+      outputColor=vec4(sky.rgb, sky.a*(1.-smoothstep(.83,.99,arrival)));
+      return;
+    }
+  }
   float s2=dot(slope,slope);
   float discriminant=1.-s2*(D*D-1.);
   float aa=max(fwidth(discriminant),.00001);
   float r2=s2*D*D/(1.+s2);
   float a=1.-smoothstep(-aa,aa,-discriminant);
-  // The light direction sweeps over the limb as the opening camera swings into orbit.
-  float sunAngle=mix(2.06,.82,smoothstep(0.,.84,opening));
-  vec3 L=vec3(-.84*sin(sunAngle),.54259*sin(sunAngle),cos(sunAngle));
+  // Angular radius of the Earth seen from the camera. First light is
+  // tangent to the sphere, with the solar disc just crossing the horizon.
+  float pull=smoothstep(.26,.77,opening);
+  float elevation=mix(-.012,.008,smoothstep(.0,.235,opening));
+  float beta=mix(asin(1./D)+elevation,PI-.82,pull);
+  float heading=mix(.166,-.997,smoothstep(.17,.84,opening));
+  vec2 azimuth=vec2(sin(heading),cos(heading));
+  vec3 L=vec3(azimuth*sin(beta),-cos(beta));
   vec3 V=normalize(vec3(-slope,1.));
+  float night=1.-smoothstep(.39,.77,opening);
+  float bloom=0.;
+  float sun=0.;
+  float aureole=0.;
+  vec3 flare=vec3(0.);
+  if(opening<.77){
+    // Correct for the off-axis view, keeping the 0.53° solar disc circular.
+    vec2 delta=(slope-azimuth*tan(min(beta,1.535)))*cos(min(beta,1.535));
+    float theta=length(delta);
+    float separation=length(V+L);
+    float sigma=max(fwidth(theta),.0004);
+    sun=1.-smoothstep(.00465-sigma,.00465+sigma,theta);
+    float clear=smoothstep(-.0047,.0047,beta-asin(1./D));
+    aureole=exp(-separation*8.);
+    bloom=clear*(1.25*exp(-theta*104.)+.28*exp(-theta*22.));
+    flare=vec3(1.,.78,.57)*bloom;
+    flare+=vec3(1.,.80,.61)*clear*.12*exp(-abs(delta.y)*640.-theta*8.);
+  }
   if (discriminant < -aa) {
     float altitude=(sqrt(r2)-1.)*R;
-    if(altitude>350.)discard;
-    float sun=max(0.,dot(normalize(slope),L.xy));
-    float glow=exp(-altitude/46.)*(.18+sun*.65)+.2*exp(-altitude/110.)*pow(sun,18.);
-    outputColor=vec4(mix(haze,vec3(.9,.96,1.),sun),glow);
+    if(night<=0. && altitude>350.)discard;
+    float light=max(0.,dot(normalize(slope),L.xy));
+    float glow=exp(-altitude/46.)*(.18+light*.65)+.2*exp(-altitude/110.)*pow(light,18.);
+    vec3 color=mix(haze,vec3(.9,.96,1.),light);
+    if(night>0.){
+      vec3 space=vec3(.009,.018,.042);
+      vec3 limb=vec3(.035,.29,.78)*exp(-altitude/33.)+vec3(.43,.73,.98)*exp(-altitude/9.);
+      limb+=vec3(.096,.27,.54)*exp(-altitude/90.);
+      limb=mix(limb,vec3(1.,.48,.095)*1.6*exp(-altitude/38.),aureole);
+      space+=limb*(.55+light*.47)+flare+vec3(1.,.64,.32)*aureole*.1+sun*1.35;
+      color=mix(color,clamp(space,0.,1.),night);
+    }
+    outputColor=vec4(color,mix(glow,1.,night));
     return;
   }
   float t=(D*D-1.)/(D+sqrt(max(0.,discriminant)));
@@ -63,11 +113,6 @@ void main(){
   vec2 dx=dFdx(st),dy=dFdy(st);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
   vec3 tex=textureGrad(surfaceMap,st,dx*.86,dy*.86).rgb;
-  if(regionAlpha>0. && h<2800.){
-    vec2 region=(mercator(ll)*256.-regionOrigin)/3.;
-    vec2 fade=smoothstep(vec2(0),vec2(.105),min(region,1.-region));
-    tex=mix(tex,texture(regionMap,region).rgb,fade.x*fade.y*regionAlpha*(1.-smoothstep(800.,2800.,h)));
-  }
   float water=smoothstep(.008,.065,tex.b-tex.r)*smoothstep(.001,.046,tex.b-tex.g);
   float y=dot(tex,vec3(.28,.6,.12));
   // Separate sea, vegetated ground and desert tones while retaining source relief.
@@ -104,10 +149,17 @@ void main(){
     float slant=rise/(sqrt(incidence*incidence+rise)+max(incidence,0.));
     vec2 shadowST=uv(latlong(normalize(n+slant*L)))+vec2(drift,0.);
     float shadow=textureGrad(cloudMap,shadowST,dx,dy).r;
-    float amount=cloudAlpha*smoothstep(430.,2100.,h);
-    if(h<3500.) {
-      float noise=vapour(q*vec2(39000.,19500.))-.5;
-      cloud+=noise*.65*(1.-smoothstep(800.,3500.,h));
+    float amount=cloudAlpha*smoothstep(430.,1370.,h);
+    if(night>0.){
+      // Extra cloud scales break up the satellite texture at low altitude.
+      vec2 local=q*vec2(42.,21.);
+      float wisps=density(local)+.48*density(local*4.2);
+      float loft=cloud+.44*(wisps-.74);
+      float thin=texture(cloudMap,vec2(q.x*6.,abs(fract(q.y*3.)*2.-1.))).r;
+      cloud=mix(cloud,clamp(loft*.95+thin*.27,0.,1.),night);
+      float crest=smoothstep(.64,.95,wisps)*cloud;
+      vec3 alpenglow=mix(vec3(.095,.16,.31),vec3(.99,.53,.26),aureole);
+      lit+=alpenglow*night*amount*(crest*.26+thin*.08);
     }
     lit*=1.-.44*shadow*amount*daylight;
     lit=mix(lit,vec3(1.04,1.055,1.08)*(fill+max(0.,dot(cn,L))),smoothstep(.09,.91,cloud)*amount*.83);
@@ -119,10 +171,12 @@ void main(){
   lit+=vec3(.20,.34,.51)*daylight*exp(-mu*14.);
   lit+=vec3(.85,.47,.14)*exp(-abs(incidence)*18.)*scatter;
   vec3 color=sqrt(max(lit,vec3(.0)));
-  if(arrival>0. && h<1100.){
-    float fog=deck(slope,h);
-    float coverage=(1.-smoothstep(125.,1100.,h))*smoothstep(0.,45.,h);
-    color=mix(color,vec3(.82,.88,.94)+fog*.16,clamp(coverage*(fog+.27),0.,1.));
+  if(night>0.){
+    vec3 blueHour=max(vec3(.012,.023,.042),color*vec3(.66,.86,1.15)-vec3(.056));
+    blueHour+=vec3(.87,.31,.051)*aureole*exp(-mu*14.);
+    blueHour+=flare+vec3(.93,.64,.28)*aureole*.18;
+    color=mix(color,blueHour,night);
   }
+  color=mix(color,sky.rgb,sky.a);
   outputColor=vec4(color,a);
 }
