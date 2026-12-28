@@ -1,6 +1,5 @@
-const repo = 'annncatto/roam'
+export const repo = 'annncatto/roam'
 const issues = 'https://github.com/' + repo + '/issues'
-const api = 'https://api.github.com/repos/' + repo + '/issues'
 const prefix = '【Yaoye 路线】'
 const maxBody = 60000
 const maxJSON = 1024 * 1024
@@ -142,7 +141,7 @@ export async function publication(trip) {
   return { url: url.href, body, title, copy: true }
 }
 
-async function decode(issue) {
+export async function decode(issue) {
   if (
     !issue ||
     typeof issue !== 'object' ||
@@ -178,40 +177,31 @@ async function decode(issue) {
   }
 }
 
-async function request(path, signal) {
+// Pages serves the index alongside the app. No credentials or API quota
+// are needed on a visitor's device. Revalidate after each publication.
+async function index(signal) {
   if (typeof DecompressionStream === 'undefined') throw new Error('请更新浏览器后查看公开路线')
-  const response = await fetch(api + path, {
-    credentials: 'omit',
-    signal,
-    headers: { Accept: 'application/vnd.github+json' },
-  })
-  if (response.status === 404) throw new Error(unavailable)
-  if (response.status === 429 || response.status === 403)
-    throw new Error('GitHub 暂时限制访问，请稍后重试')
-  if (!response.ok) throw new Error('读取公开路线失败，请稍后重试')
-  return response
+  const response = await fetch('./routes/index.json', { credentials: 'omit', cache: 'no-cache', signal })
+  if (!response.ok) throw new Error('暂时无法读取公开路线')
+  const data = await response.json()
+  if (!Array.isArray(data?.items)) throw new Error('无法读取路线列表')
+  return data.items
 }
-
-export async function listRoutes(page = 1, signal) {
-  if (!Number.isSafeInteger(page) || page < 1) throw new Error('页码无效')
-  const response = await request('?state=open&per_page=12&page=' + page, signal)
-  const rows = await response.json()
+const readItem = (row) => decode({ ...row, user: { login: row?.author } })
+export async function listRoutes(signal) {
   const items = []
-  // Decode one at a time on mobile. The next link refers to the unfiltered page.
-  for (const row of rows) {
-    const item = await decode(row)
+  for (const row of await index(signal)) {
     signal?.throwIfAborted()
+    const item = await readItem(row)
     if (item) items.push(item)
   }
-  return { items, more: /\brel="next"/.test(response.headers.get('link') || '') }
+  return items
 }
-
 export async function getRoute(number, signal) {
   if (typeof number === 'string' && /^\d+$/.test(number)) number = Number(number)
   if (!Number.isSafeInteger(number) || number < 1) throw new Error(unavailable)
-  const response = await request('/' + number, signal)
-  const item = await decode(await response.json())
-  signal?.throwIfAborted()
-  if (!item || item.number !== number) throw new Error(unavailable)
+  const data = await index(signal)
+  const item = await readItem(data.find((row) => row?.number === number))
+  if (!item) throw new Error(unavailable)
   return item
 }

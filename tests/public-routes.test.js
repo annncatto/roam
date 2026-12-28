@@ -1,10 +1,26 @@
-import { test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gzipSync } from 'node:zlib'
-import { publication, getRoute, listRoutes } from '../src/public-routes.js'
+import { gunzipSync, gzipSync } from 'node:zlib'
+import { decode, publication, getRoute, listRoutes } from '../src/public-routes.js'
 
-const api = 'https://api.github.com/repos/annncatto/roam/issues'
 const page = 'https://github.com/annncatto/roam/issues'
+
+beforeEach((t) => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'))
+})
+
+function mockIndex(items, signal) {
+  fetch.mock.mockImplementation((url, opts) => {
+    assert.equal(url, './routes/index.json')
+    assert.equal(opts.credentials, 'omit')
+    assert.equal(opts.cache, 'no-cache')
+    assert.equal(opts.signal, signal)
+    assert.equal(opts.method || 'GET', 'GET')
+    assert.equal(new Headers(opts.headers).has('authorization'), false)
+    return Response.json({ items })
+  })
+}
+
 const trip = {
   id: 'example',
   city: { name: '京都', lat: 35, lon: 135, zoom: 12 },
@@ -30,8 +46,7 @@ function drive(points) {
   }
 }
 
-test('A short itinerary creates a readable GitHub form without posting anything', async (t) => {
-  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('publication must stay local'))
+test('A short itinerary creates a readable GitHub form without posting anything', async () => {
   const draft = await publication(trip)
   const url = new URL(draft.url)
   assert.equal(url.origin + url.pathname, page + '/new')
@@ -45,37 +60,47 @@ test('A short itinerary creates a readable GitHub form without posting anything'
   assert.equal(fetch.mock.callCount(), 0)
 })
 
-test('Untrusted place text cannot create mentions or Markdown, and round-trips intact', async (t) => {
+test('Untrusted place text cannot create mentions or Markdown, and round-trips intact', async () => {
   const sample = structuredClone(trip)
   sample.city.name = '京都 @someone\n#123'
   sample.days[0][0].name = '@user [link](https://example.org)\n<!-- injected -->\n#9'
   const { title, body } = await publication(sample)
   assert.doesNotMatch(title + body.split('<!--')[0], /[@#\[\]<>:]/)
   assert.equal(body.match(/<!--/g).length, 1)
-  const signal = new AbortController().signal
-  t.mock.method(globalThis, 'fetch', (url, opts) => {
-    assert.equal(url, api + '/7')
-    assert.equal(opts.credentials, 'omit')
-    assert.equal(opts.signal, signal)
-    assert.equal(opts.method || 'GET', 'GET')
-    assert.equal(new Headers(opts.headers).has('authorization'), false)
-    return Response.json({
-      number: 7,
-      title,
-      body: body.replaceAll('\n', '\r\n'),
-      user: { login: 'visitor' },
-      html_url: 'https://example.org/',
-    })
-  })
-  assert.deepEqual(await getRoute('7', signal), {
+  const issue = {
+    number: 7,
+    title,
+    body: body.replaceAll('\n', '\r\n'),
+    user: { login: 'visitor' },
+    html_url: 'https://example.org/',
+  }
+  assert.deepEqual(await decode(issue), {
     trip: sample,
     author: 'visitor',
     number: 7,
     url: page + '/7',
   })
+  assert.equal((await decode({ ...issue, user: { login: '<img src=x>' } })).author, 'GitHub')
 })
 
-test('A long real-shaped GPS track switches to manual paste without losing points or marks', async (t) => {
+test('List and direct links read only the static index, preserving author and Issue identity', async () => {
+  const signal = new AbortController().signal
+  const { title, body } = await publication(trip)
+  const rows = [
+    { title, body, number: 18, author: 'traveler' },
+    { title, body, number: 7, author: 'visitor', user: { login: 'untrusted' } },
+  ]
+  const expected = rows.map(({ author, number }) => ({ trip, author, number, url: page + '/' + number }))
+  mockIndex(rows, signal)
+  assert.deepEqual(await listRoutes(signal), expected)
+  assert.deepEqual(await getRoute('7', signal), expected[1])
+  assert.equal(fetch.mock.callCount(), 2)
+  mockIndex([], signal)
+  assert.deepEqual(await listRoutes(signal), [])
+  await assert.rejects(getRoute(7, signal), /路线/)
+})
+
+test('A long real-shaped GPS track switches to manual paste without losing points or marks', async () => {
   const sample = drive(11000)
   const draft = await publication(sample)
   const url = new URL(draft.url)
@@ -84,18 +109,20 @@ test('A long real-shaped GPS track switches to manual paste without losing point
   assert.equal(url.searchParams.get('title'), draft.title)
   assert.ok(draft.body.length <= 60000)
   assert.match(draft.body, /自驾轨迹.*1 个标记/)
-  t.mock.method(globalThis, 'fetch', () => Response.json({ ...draft, number: 8, user: null }))
+  mockIndex([{ ...draft, number: 8, author: null }])
   assert.deepEqual((await getRoute(8)).trip, sample)
 })
 
-test('A page skips PRs, closed or unrelated issues, invalid records and oversized decompression', async (t) => {
+test('The static index skips PRs, closed or unrelated issues, invalid records and oversized decompression', async () => {
   const draft = await publication(trip)
-  const issue = { ...draft, number: 18, user: { login: 'traveler' }, state: 'open' }
+  const issue = { ...draft, number: 18, author: 'traveler', state: 'open' }
   const payload = (data) =>
     draft.body.replace(/:v1:.* -->/, ':v1:' + gzipSync(data).toString('base64') + ' -->')
   const inflated = JSON.stringify({ ...trip, journal: 'a'.repeat(1024 * 1024) })
   const rows = [
     null,
+    { ...issue, number: 0 },
+    { ...issue, number: '18' },
     { ...issue, pull_request: {} },
     { ...issue, title: 'Bug' },
     { ...issue, state: 'closed' },
@@ -107,22 +134,42 @@ test('A page skips PRs, closed or unrelated issues, invalid records and oversize
     { ...issue, body: ' '.repeat(60000) + draft.body },
     issue,
   ]
-  const signal = new AbortController().signal
-  t.mock.method(globalThis, 'fetch', (url, options) => {
-    const parsed = new URL(url)
-    assert.equal(parsed.origin + parsed.pathname, api)
-    assert.equal(parsed.searchParams.get('state'), 'open')
-    assert.equal(options.signal, signal)
-    assert.equal(options.credentials, 'omit')
-    if (parsed.searchParams.get('page') === '2')
-      return Response.json(rows, { headers: { Link: '<https://api.github.com/next>; rel="next"' } })
-    return Response.json([], { headers: { Link: '<https://api.github.com/prev>; rel="prev"' } })
-  })
-  assert.deepEqual(await listRoutes(2, signal), {
-    items: [{ trip, author: 'traveler', number: 18, url: page + '/18' }],
-    more: true,
-  })
-  assert.deepEqual(await listRoutes(3, signal), { items: [], more: false })
+  mockIndex(rows)
+  assert.deepEqual(await listRoutes(), [{ trip, author: 'traveler', number: 18, url: page + '/18' }])
+})
+
+test('GPS offsets reset per segment and high-precision imported coordinates stay untouched', async () => {
+  const sample = drive(4)
+  const track = sample.tracks[0]
+  track.segments.push(track.segments[0].splice(2))
+  const imported = structuredClone(track)
+  imported.segments[1][0][0] = -25.123456789
+  sample.tracks.push(imported)
+  const before = structuredClone(sample)
+  const draft = await publication(sample)
+  assert.deepEqual(sample, before)
+  const encoded = /<!-- yaoye-route:v1:(\S+) -->/.exec(draft.body)[1]
+  const { tracks } = JSON.parse(gunzipSync(Buffer.from(encoded, 'base64')))
+  assert.equal(tracks[0].segments, undefined)
+  assert.deepEqual(tracks[0].offsets[1].slice(0, 3), [35020247, 135760200, 2000])
+  assert.deepEqual(tracks[1].segments, imported.segments)
+  assert.deepEqual((await decode({ ...draft, number: 10 })).trip, before)
+})
+
+test('Malformed GPS offsets never reach the map', async () => {
+  const { title } = await publication(trip)
+  for (const offsets of [
+    true,
+    [[1, 2]],
+    [[0, 0, 0.1]],
+    [[90000001, 0, 0]],
+    [[0, 180000000, 0, 0, 1, 0]],
+    [[0, 0, Number.MAX_SAFE_INTEGER]],
+  ]) {
+    const data = JSON.stringify({ ...trip, tracks: [{ started: 1000, offsets }] })
+    const body = '<!-- yaoye-route:v1:' + gzipSync(data).toString('base64') + ' -->'
+    assert.equal(await decode({ title, body, number: 1 }), null)
+  }
 })
 
 test('Oversized routes direct the publisher to backups instead of truncating JSON or geometry', async () => {
@@ -136,15 +183,22 @@ test('Oversized routes direct the publisher to backups instead of truncating JSO
   await assert.rejects(publication(many), /导出旅行备份/)
 })
 
-test('Invalid identifiers never make requests and inaccessible routes do not appear valid', async (t) => {
-  const mock = t.mock.method(globalThis, 'fetch', () => Response.json({}, { status: 404 }))
-  await assert.rejects(getRoute('2?foo=1'), /路线/)
-  await assert.rejects(getRoute(-1), /路线/)
-  await assert.rejects(listRoutes(1.5), /页码/)
-  assert.equal(mock.mock.callCount(), 0)
+test('Invalid identifiers never fetch the index and missing or malformed indexes fail clearly', async () => {
+  for (const id of ['2?foo=1', -1, 0, 1.5, Number.MAX_SAFE_INTEGER + 1])
+    await assert.rejects(getRoute(id), /路线/)
+  assert.equal(fetch.mock.callCount(), 0)
+  fetch.mock.mockImplementation(() => Response.json({}, { status: 404 }))
+  await assert.rejects(getRoute(1), /暂时无法读取公开路线/)
+  fetch.mock.mockImplementation(() => Response.json({ items: {} }))
+  await assert.rejects(listRoutes(), /无法读取路线列表/)
+  mockIndex([{ number: 1, title: 'Issue' }])
   await assert.rejects(getRoute(1), /路线/)
-  mock.mock.mockImplementation(() => Response.json({}, { status: 429 }))
-  await assert.rejects(listRoutes(), /稍后/)
-  mock.mock.mockImplementation(() => Response.json({ number: 1, title: 'Issue' }))
-  await assert.rejects(getRoute(1), /路线/)
+})
+
+test('Cancelling an in-flight list prevents decoding pending routes', async () => {
+  const controller = new AbortController()
+  mockIndex([{ number: 1 }], controller.signal)
+  const loading = listRoutes(controller.signal)
+  controller.abort()
+  await assert.rejects(loading, { name: 'AbortError' })
 })

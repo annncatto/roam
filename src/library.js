@@ -103,7 +103,8 @@ function thumbnail(trip, wide) {
   </svg>`
 }
 
-function tripCard(t, i, wide, author) {
+function tripCard(t, i, wide, item) {
+  const author = item?.author
   const date = t.start.replaceAll('-', '.')
   const end = t.end.slice(t.end.slice(0, 4) === t.start.slice(0, 4) ? 5 : 0).replaceAll('-', '.')
   const visited = t.days.flat().filter((p) => p.visited).length
@@ -122,12 +123,13 @@ function tripCard(t, i, wide, author) {
   const name = author || t.source?.author
   const label = name ? '@' + name : t.city.en
   return `<article>
-    <button class="choice" data-i="${i}">
+    <button class="choice" ${item ? 'data-issue="' + item.number + '"' : 'data-i="' + i + '"'}>
       ${thumbnail(t, wide)}
       <span class="trip-city">${esc(t.city.name)}${label && label !== t.city.name && (name || wide || t.city.name.length + label.length * 0.6 < 9.5) ? `<em>${esc(label)}</em>` : ''}</span>
       <small>${esc(date)}${t.start === t.end ? '' : ' – ' + esc(end)}</small>
       <small>${info}</small>
     </button>
+    ${!author && t.source ? btn('source-' + t.source.number, 'Earth', '查看公开原件', 'trip-source') : ''}
     ${author ? '' : btn('publish-' + i, 'Share2', '发布到 GitHub', 'trip-publish') + btn('delete-' + i, 'Trash2', '删除旅行', 'trip-delete')}
   </article>`
 }
@@ -186,13 +188,13 @@ function detail(item, open, back) {
     <h3>${esc(trip.city.name)} <a href="${esc(url)}" rel="noopener noreferrer" target="_blank">@${esc(author)}</a></h3>
     <small>${esc(trip.start)} · ${trip.days.length} 天${trip.tracks?.length ? ' · 含自驾记录' : ''}</small>
     <div class="route-stages">${trip.days.map((stops, i) => (stops.length ? `<p><b>D${i + 1}</b> ${esc(stops.map((p) => p.name).join(' → '))}</p>` : '')).join('')}</div>
-    <div class="route-actions"><button data-act="public">${icon('ArrowLeft', 16)} 大家的路线</button><button data-act="copy-link">${icon('Share2', 15)} 复制链接</button></div>
+    <div class="route-actions"><button data-act="local">${icon('ArrowLeft', 16)} 我的旅行</button><button data-act="copy-link">${icon('Share2', 15)} 复制链接</button></div>
     <input hidden readonly aria-label="路线链接" value="${esc(link.href)}">
     ${existing ? '<button data-act="open-route" class="primary">打开已有副本</button>' : ''}
     <button class="${existing ? 'again' : 'primary'}" data-act="copy-route">${existing ? '另存一份' : '存为副本并打开'}</button>
   </section>`,
   )
-  $('[data-act=public]', modal).onclick = back
+  $('[data-act=local]', modal).onclick = back
   copyButton($('[data-act=copy-link]', modal), link.href, $('input', modal))
   if (existing) $('[data-act=open-route]', modal).onclick = () => open(existing)
   $('[data-act=copy-route]', modal).onclick = () => {
@@ -202,98 +204,103 @@ function detail(item, open, back) {
   }
 }
 export function library(open, deleted, issue) {
-  let active
-  function shell(remote, content) {
-    active?.abort()
-    dialog('我的旅行', content)
-    const heading = $('.heading h2', modal)
-    heading.innerHTML = `<button data-act="local" aria-pressed="${!remote}">我的旅行</button><button data-act="public" aria-pressed="${remote}">大家的路线</button>`
-    $('[data-act=local]', heading).onclick = local
-    $('[data-act=public]', heading).onclick = () => browse()
-    modal.scrollTop = 0
+  function show(item) {
+    if (!item?.trip) return
+    detail(item, open, () => library(open, deleted))
   }
-  async function browse(page = 1, number) {
-    shell(true, '<div class="trip-archive"><p class="empty" role="status">读取中…</p></div>')
-    const archive = $('.trip-archive', modal)
-    const controller = (active = new AbortController())
-    const close = () => controller.abort()
-    modal.addEventListener('close', close, { once: true })
-    const current = () => archive.isConnected && modal.open && !controller.signal.aborted
-    try {
-      const { listRoutes, getRoute } = await import('./public-routes')
-      if (!current()) return
-      const { items, more } = number
-        ? { items: [await getRoute(number, controller.signal)] }
-        : await listRoutes(page, controller.signal)
-      if (!current()) return
-      const rows = items
-        .map((item) => ({ ...item, trip: importTrip(item.trip, true) }))
-        .filter((item) => item.trip)
-      const show = (item) => detail(item, open, () => browse(page))
-      if (number) {
-        if (!rows.length) throw Error('无法读取这条路线')
-        return show(rows[0])
-      }
-      archive.innerHTML =
-        rows.map((item, i) => tripCard(item.trip, i, rows.length === 1, item.author)).join('') ||
-        `<p class="empty">${more || page > 1 ? '本页没有公开路线' : '暂无公开路线'}</p>`
-      for (const b of archive.querySelectorAll('[data-i]')) b.onclick = () => show(rows[b.dataset.i])
-      archive.insertAdjacentHTML(
-        'afterend',
-        `<div class="archive-files"><small>GitHub · 公开</small>${page > 1 ? btn('prev', 'ChevronLeft', '上一页') : ''}${more ? btn('next', 'ChevronRight', '下一页') : ''}<button data-act="refresh">刷新</button></div>`,
-      )
-      const prev = $('[data-act=prev]', modal),
-        next = $('[data-act=next]', modal)
-      if (prev) prev.onclick = () => browse(page - 1)
-      if (next) next.onclick = () => browse(page + 1)
-      $('[data-act=refresh]', modal).onclick = () => browse(page)
-    } catch (err) {
-      if (current()) {
-        archive.innerHTML = `<p class="empty">${esc(message(err))}<button class="primary">重试</button></p>`
-        $('.primary', archive).onclick = () => browse(page, number)
-      }
-    } finally {
-      modal.removeEventListener('close', close)
-    }
+  function parse(item) {
+    return { ...item, trip: importTrip(item.trip, true) }
   }
-  function local() {
-    const trips = readTrips()
-    shell(
-      false,
-      `<div class="trip-archive">${trips.map((t, i) => tripCard(t, i, trips.length === 1)).join('') || '<p class="empty">还没有旅行记录</p>'}</div>
+  const trips = readTrips()
+  const renderLocal = () => trips.map((t, i) => tripCard(t, i, trips.length === 1)).join('')
+  dialog(
+    '我的旅行',
+    `
+    <div class="trip-archive">${renderLocal()}</div>
+    <p class="archive-state" role="status"></p>
     <div class="archive-files">
-      <small>${storagePending() ? '未写入，请导出' : '保存在此浏览器'}</small>
+      <small>${storagePending() ? '未写入，请导出' : trips.length ? '本机 · ' + trips.length : ''}</small>
       <button data-act="restore" aria-label="导入备份">${icon('Upload', 15)}导入</button>
       ${trips.length ? `<button data-act="backup" aria-label="导出备份">${icon('Download', 15)}导出</button>` : ''}
       <input type="file" hidden accept=".json">
     </div>`,
-    )
-    if (trips.length) $('[data-act=backup]', modal).onclick = () => download(trips)
-    const input = $('input', modal)
-    $('[data-act=restore]', modal).onclick = () => input.click()
-    input.onchange = async () => {
-      modal.close()
-      await restore(input.files[0])
-      if ($('#toast').hidden) local()
-    }
-    for (const b of modal.querySelectorAll('[data-i]')) b.onclick = () => open(trips[b.dataset.i])
-    for (const b of modal.querySelectorAll('[data-act^=publish-]'))
-      b.onclick = () => publish(trips[b.dataset.act.split('-')[1]])
-    for (const b of modal.querySelectorAll('[data-act^=delete-]'))
-      b.onclick = () => {
-        const i = Number(b.dataset.act.split('-')[1])
-        dialog(
-          '删除本机旅行？',
-          `<p>${esc(trips[i].city.name)} · ${esc(trips[i].start)}</p><button class="primary">确认删除</button>`,
-        )
-        $('.primary', modal).onclick = () => {
-          const id = trips[i].id
-          saveTrips(readTrips().filter((t) => t.id !== id))
-          deleted()
-          local()
-        }
-      }
+  )
+  const archive = $('.trip-archive', modal),
+    status = $('.archive-state', modal)
+  const controller = new AbortController()
+  const current = () => modal.open && archive.isConnected && !controller.signal.aborted
+  modal.addEventListener('close', () => controller.abort(), { once: true })
+  const reopen = () => library(open, deleted)
+  if (trips.length) $('[data-act=backup]', modal).onclick = () => download(readTrips())
+  const input = $('input', modal)
+  $('[data-act=restore]', modal).onclick = () => input.click()
+  input.onchange = async () => {
+    modal.close()
+    await restore(input.files[0])
+    if ($('#toast').hidden) reopen()
   }
-  if (issue) browse(1, issue)
-  else local()
+  let items = []
+  archive.onclick = (e) => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.i !== undefined) return open(trips[b.dataset.i])
+    if (b.dataset.issue) return show(items.find((item) => item.number === +b.dataset.issue))
+    const [act, id] = b.dataset.act.split('-')
+    if (act === 'source') return library(open, deleted, Number(id))
+    const t = trips[id]
+    if (act === 'publish') return publish(t)
+    if (act === 'delete') {
+      dialog(
+        '删除本机旅行？',
+        `<p>${esc(t.city.name)} · ${esc(t.start)}</p><button class="primary">确认删除</button>`,
+      )
+      $('.primary', modal).onclick = () => {
+        saveTrips(readTrips().filter((trip) => trip.id !== t.id))
+        deleted()
+        reopen()
+      }
+    }
+  }
+  async function load() {
+    if (!trips.length || issue) status.textContent = '读取中…'
+    try {
+      const { getRoute, listRoutes } = await import('./public-routes')
+      if (!current()) return
+      if (issue) {
+        const item = parse(await getRoute(issue, controller.signal))
+        if (!item.trip) throw Error('无法读取这条路线')
+        if (current()) show(item)
+        return
+      }
+      const sources = new Set(trips.map((t) => t.source?.number))
+      const rows = await listRoutes(controller.signal)
+      if (!current()) return
+      items = rows
+        .filter((row) => !sources.has(row.number))
+        .map(parse)
+        .filter((row) => row.trip)
+      const count = trips.length + items.length
+      if (items.length) {
+        if (trips.length === 1) $('.trip-trace', archive).outerHTML = thumbnail(trips[0], false)
+        archive.insertAdjacentHTML(
+          'beforeend',
+          items.map((item, i) => tripCard(item.trip, i, count === 1, item)).join(''),
+        )
+        if (!storagePending())
+          $('.archive-files small', modal).textContent = [
+            trips.length ? '本机 ' + trips.length : '',
+            '公开 ' + items.length,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+      }
+      status.textContent = count ? '' : '还没有旅行记录'
+    } catch (err) {
+      if (!current()) return
+      status.textContent = issue ? message(err) : '公开路线暂不可用'
+      status.insertAdjacentHTML('beforeend', '<button>重试</button>')
+      $('button', status).onclick = () => library(open, deleted, issue)
+    }
+  }
+  load()
 }

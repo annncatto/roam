@@ -1,10 +1,12 @@
 // URL=http://127.0.0.1:4191/ node scripts/public.mjs
 import assert from 'node:assert/strict'
+import { gunzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { publication } from '../src/public-routes.js'
 
 const url = new URL(process.env.URL || 'http://127.0.0.1:4191/')
-const api = '/repos/annncatto/roam/issues'
+const index = new URL('./routes/index.json', url)
+const github = 'https://github.com/annncatto/roam/issues'
 const original = {
   id: 'same-trip-id',
   city: { name: '青岛', en: 'Qingdao', country: '中国', code: 'CN', lat: 36.065, lon: 120.38, zoom: 12 },
@@ -35,10 +37,12 @@ const second = {
   ...original,
   days: [[{ name: '栈桥', lat: 36.06, lon: 120.32, kind: 'spot', id: 'pier', note: '日落' }]],
 }
-const issues = [
-  { number: 123, user: { login: 'daybreak' }, state: 'open', ...(await publication(original)) },
-  { number: 124, user: { login: 'sunset' }, state: 'open', ...(await publication(second)) },
-]
+// Both publications intentionally carry the same trip ID as the unrelated local original.
+async function item(number, author, trip) {
+  const { title, body } = await publication(trip)
+  return { number, author, title, body }
+}
+const items = [await item(123, 'daybreak', original), await item(124, 'sunset', second)]
 const errors = []
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
 
@@ -52,25 +56,30 @@ async function device(mobile) {
     serviceWorkers: 'block',
   })
   const requests = []
-  // Intercept the entire context, including any new tab. No GitHub form or API
-  // is ever reached. Only the local preview and synthetic Issue reads are allowed.
-  await context.route('**/*', (route) => {
+  let offline
+  const isIndex = (request) => {
+    const target = new URL(request.url())
+    return target.origin === index.origin && target.pathname === index.pathname
+  }
+  // Block external navigation and requests from all tabs, including the publication form.
+  await context.route('**/*', async (route) => {
     const request = route.request()
     const target = new URL(request.url())
-    if (target.hostname === 'api.github.com' || target.hostname === 'github.com') {
-      const headers = { 'Access-Control-Allow-Origin': '*' }
-      const issue = issues.find((item) => target.pathname === api + '/' + item.number)
-      if (
-        target.hostname === 'api.github.com' &&
-        request.method() === 'GET' &&
-        !request.headers().authorization &&
-        (target.pathname === api || issue)
-      ) {
-        requests.push(target.pathname)
-        return route.fulfill({ headers, json: issue || issues })
-      }
+    if (/(^|\.)github\.com$/i.test(target.hostname)) {
       errors.push('Unexpected GitHub request: ' + request.method() + ' ' + target.pathname)
       return route.abort()
+    }
+    if (isIndex(request)) {
+      if (request.method() !== 'GET' || request.headers().authorization) {
+        errors.push('Expected a public, read-only static index')
+        return route.abort()
+      }
+      if (offline) {
+        await offline.promise
+        return route.abort('internetdisconnected')
+      }
+      requests.push(target.pathname)
+      return route.fulfill({ json: { items } })
     }
     return target.origin === url.origin ? route.continue() : route.abort()
   })
@@ -81,45 +90,107 @@ async function device(mobile) {
   const modal = page.locator('#modal')
   const action = (key) => modal.locator('[data-act="' + key + '"]')
 
-  async function preview(trip, paste = false) {
+  const publicCard = (number) => modal.locator('.choice[data-issue="' + number + '"]')
+  const localCards = modal.locator('.choice:not([data-issue])')
+  async function seed(trip) {
     await page.goto(url.href, { waitUntil: 'domcontentloaded' })
     await page.evaluate((trip) => localStorage.setItem('roam.trips.v1', JSON.stringify([trip])), trip)
+  }
+  async function home() {
+    await page.click('#planner [data-act=home]')
+    await page.locator('.trips').waitFor()
+  }
+  async function offlineFirst() {
+    // Hold the request open to distinguish immediate local rendering from an error fallback.
+    offline = Promise.withResolvers()
+    try {
+      await seed(original)
+      await Promise.all([page.waitForRequest(isIndex), page.click('.trips')])
+      await localCards.first().waitFor()
+      assert.equal(await localCards.count(), 1)
+      assert.ok(await action('backup').isEnabled())
+      const failure = page.waitForEvent('requestfailed', { predicate: isIndex })
+      offline.resolve()
+      await failure
+      await modal.locator('.archive-state button').waitFor()
+      await localCards.first().click()
+      await page.locator('#planner .stop-detail').filter({ hasText: '五四广场' }).waitFor()
+      assert.deepEqual(await saved(), [original])
+      await home()
+    } finally {
+      offline.resolve()
+      offline = null
+    }
+  }
+
+  async function preview(trip, paste = false) {
+    await seed(trip)
     await page.click('.trips')
     await action('publish-0').click()
     const link = modal.locator('a[data-act=submit]')
     await link.waitFor()
-    // Inspect the href only. Use the browser's actual preview as the first API fixture.
+    // Inspect the href only. Use the browser's actual preview as the first static entry.
     const form = new URL(await link.getAttribute('href'))
-    assert.equal(form.origin + form.pathname, 'https://github.com/annncatto/roam/issues/new')
-    assert.equal(form.searchParams.get('title'), issues[0].title)
+    assert.equal(form.origin + form.pathname, github + '/new')
+    assert.equal(form.searchParams.get('title'), items[0].title)
+    let body = form.searchParams.get('body')
     if (paste) {
       assert.deepEqual([...form.searchParams.keys()], ['title'])
       await action('copy-body').waitFor()
-      assert.match(await modal.locator('textarea').inputValue(), /<!-- yaoye-route:v1:/)
+      body = await modal.locator('textarea').inputValue()
     } else {
-      assert.match(form.searchParams.get('body') || '', /<!-- yaoye-route:v1:/)
-      issues[0].body = form.searchParams.get('body')
+      assert.ok(form.href.length <= 2000)
+      items[0].body = body
     }
+    const payload = body?.match(/<!-- yaoye-route:v1:(\S+) -->/)?.[1]
+    assert.ok(payload)
+    const published = JSON.parse(gunzipSync(Buffer.from(payload, 'base64')).toString())
+    assert.deepEqual(published.days, trip.days)
     assert.deepEqual(await saved(), [trip])
-    assert.deepEqual(requests, [])
     await page.keyboard.press('Escape')
     await modal.waitFor({ state: 'hidden' })
   }
 
-  async function detail(issue) {
+  async function archive() {
+    const local = await saved()
     await page.click('.trips')
-    await action('public').click()
-    const rows = modal.locator('.choice')
-    await rows.nth(1).waitFor()
-    assert.equal(await rows.count(), 2)
-    for (const item of issues) assert.ok((await modal.textContent()).includes(item.user.login))
-    await rows.filter({ hasText: issue.user.login }).click()
+    const copied = new Set(local.map((t) => t.source?.number))
+    // Check deduplication after the remaining public cards have appeared.
+    for (const { number } of items) if (!copied.has(number)) await publicCard(number).waitFor()
+    for (const { number, author } of items) {
+      if (copied.has(number))
+        await action('source-' + number)
+          .first()
+          .waitFor()
+      assert.equal(await publicCard(number).count(), copied.has(number) ? 0 : 1)
+      assert.ok((await modal.textContent()).includes(author))
+    }
+    assert.equal(await modal.locator('.heading [data-act=public]').count(), 0)
+    assert.equal(await localCards.count(), local.length)
+    assert.equal(await modal.locator('[data-act^="publish-"]').count(), local.length)
+    assert.equal(await modal.locator('[data-act^="delete-"]').count(), local.length)
+    assert.deepEqual(await saved(), local)
+  }
+
+  async function verifyDetail(issue, existing) {
     await action('copy-route').waitFor()
-    assert.ok((await modal.textContent()).includes(issue.user.login))
+    assert.equal(await action('open-route').count(), Number(existing))
+    assert.ok((await modal.textContent()).includes(issue.author))
     const direct = new URL(await modal.locator('input[aria-label=路线链接]').inputValue())
     assert.equal(direct.searchParams.get('route'), String(issue.number))
     assert.equal(direct.origin + direct.pathname, url.origin + url.pathname)
     return direct
+  }
+
+  async function detail(issue) {
+    await archive()
+    const existing = (await saved()).some((t) => t.source?.number === issue.number)
+    if (existing)
+      await action('source-' + issue.number)
+        .first()
+        .click()
+    else await publicCard(issue.number).click()
+    return verifyDetail(issue, existing)
   }
 
   async function copy(issue, source) {
@@ -128,8 +199,8 @@ async function device(mobile) {
     await page.locator('#planner .stop-detail').filter({ hasText: source.days[0][0].name }).waitFor()
     const now = await saved()
     assert.equal(now.length, before.length + 1)
-    const trip = now.find((t) => t.source?.number === issue.number)
-    assert.deepEqual(trip.source, { number: issue.number, author: issue.user.login })
+    const trip = now.find((t) => !before.some((prev) => prev.id === t.id))
+    assert.deepEqual(trip.source, { number: issue.number, author: issue.author })
     assert.notEqual(trip.id, source.id)
     assert.equal(trip.days[0][0].note, source.days[0][0].note)
     assert.deepEqual(trip.tracks[0].marks, source.tracks[0].marks)
@@ -139,40 +210,64 @@ async function device(mobile) {
         now.find((t) => t.id === prev.id),
         prev,
       )
-    await page.click('#planner [data-act=home]')
-    await page.locator('.trips').waitFor()
+    await home()
     return trip
   }
-  return { page, requests, saved, action, preview, detail, copy }
+  return { page, requests, saved, action, offlineFirst, preview, detail, verifyDetail, copy, home }
 }
 
 try {
   const desktop = await device(false)
+  await desktop.offlineFirst()
   const large = structuredClone(original)
   large.days[0][0].note = Array.from({ length: 450 }, (_, i) => Math.sin(i).toFixed(5)).join(' ')
   await desktop.preview(large, true)
   await desktop.preview(original)
-  const direct = await desktop.detail(issues[0])
-  const first = await desktop.copy(issues[0], original)
-  await desktop.detail(issues[1])
-  const other = await desktop.copy(issues[1], second)
+  await desktop.detail(items[0])
+  assert.ok(desktop.requests.includes(index.pathname))
+  const first = await desktop.copy(items[0], original)
+  const direct = await desktop.detail(items[1])
+  const other = await desktop.copy(items[1], second)
   assert.equal(new Set([original.id, first.id, other.id]).size, 3)
-  await desktop.detail(issues[0])
+
+  // Open the deduplicated source and edit only the local copy.
+  await desktop.detail(items[0])
   await desktop.action('open-route').click()
-  await desktop.page.locator('#planner .stop-detail').filter({ hasText: '五四广场' }).waitFor()
-  assert.equal((await desktop.saved()).length, 3)
-  assert.ok(desktop.requests.includes(api))
+  await desktop.page.locator('#planner .stop-detail').filter({ hasText: '五四广场' }).click()
+  await desktop.page.fill('#modal textarea', '仅本地修改')
+  await desktop.page.click('#modal .primary')
+  await desktop.home()
+  const edited = await desktop.saved()
+  assert.equal(edited.length, 3)
+  assert.equal(edited.find((t) => t.id === first.id).days[0][0].note, '仅本地修改')
+  assert.deepEqual(
+    edited.find((t) => t.id === other.id),
+    other,
+  )
+  assert.deepEqual(
+    edited.find((t) => t.id === original.id),
+    original,
+  )
+
+  // Another copy of the same issue receives the published note and a separate ID.
+  await desktop.detail(items[0])
+  const again = await desktop.copy(items[0], original)
+  assert.notEqual(again.id, first.id)
+  const desktopTrips = await desktop.saved()
 
   const phone = await device(true)
   await phone.page.goto(direct.href, { waitUntil: 'domcontentloaded' })
-  await phone.action('copy-route').waitFor()
-  assert.ok(phone.requests.includes(api + '/123'))
+  await phone.verifyDetail(items[1], false)
+  assert.ok(phone.requests.includes(index.pathname))
   assert.deepEqual(await phone.saved(), [])
-  const duplicate = await phone.copy(issues[0], original)
-  assert.notEqual(duplicate.id, first.id)
-  assert.equal((await desktop.saved()).length, 3)
+  const duplicate = await phone.copy(items[1], second)
+  assert.notEqual(duplicate.id, other.id)
+  await phone.detail(items[1])
+  assert.deepEqual(await desktop.saved(), desktopTrips)
   assert.deepEqual(errors, [])
-  console.log('Public routes passed: preview, two authors, saved copies, reopening and mobile deep link')
+  console.log(
+    'Static routes passed: local-first, publication, two authors, isolated copies and mobile deep link',
+  )
 } catch (error) {
   if (errors.length) console.error(errors)
   throw error

@@ -2,17 +2,32 @@ name: Test and deploy Roam
 on:
   push:
     branches: [main]
+  issues:
+    types: [opened, edited, reopened, closed, deleted, transferred]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Serialize the complete snapshot and deployment, including Issue events
+# which may share a commit. PR checks never displace a pending deployment.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'pages' || format('checks-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A queued event or manual rerun must not republish outdated code.
+          ref: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'main' || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -20,15 +35,19 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Index open public routes
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/build-routes.mjs
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
-    concurrency: pages
     permissions:
       pages: write
       id-token: write
