@@ -110,7 +110,8 @@ export function openPlanner(city, trip, exit, showTrips) {
       trace,
     )
   }
-  let followCard = false
+  let followCard = false,
+    listScroll = 0
   function setFolded(value, follow = false) {
     folded = value
     map.setFolded(value, follow)
@@ -141,12 +142,15 @@ export function openPlanner(city, trip, exit, showTrips) {
     updateMap()
     if (folded) return
     body.onclick = null
-    const scroll = $('.stops', body)?.scrollTop || 0
+    const list = $('.stops', body)
+    if (list) listScroll = list.scrollTop
     const nextView = searchKey
       ? 'search'
       : !planning
         ? 'step' + stage
-        : (tracing ? 'trace' : 'day') + day()
+        : activeLeg >= 0
+          ? 'pair' + activeLeg
+          : (tracing ? 'trace' : 'day') + day()
     motion.switchTo(nextView)
     if (searchKey) {
       const kind = searchKey === 'spot' ? 'all' : searchKey.startsWith('hotel') ? 'hotel' : 'station'
@@ -181,7 +185,7 @@ export function openPlanner(city, trip, exit, showTrips) {
       days.scrollLeft = active.offsetLeft - days.offsetLeft - (days.clientWidth - active.offsetWidth) / 2
       const stops = $('.stops', body)
       if (!stops) return
-      stops.scrollTop = scroll
+      stops.scrollTop = listScroll
       drag = new Sortable(stops, {
         handle: '.drag',
         animation: 160,
@@ -419,7 +423,11 @@ export function openPlanner(city, trip, exit, showTrips) {
     const index = activeLeg + 1
     clearLeg()
     map.fit()
-    if (!folded) $('[data-act="leg-' + index + '"]', body)?.focus({ preventScroll: true })
+    if (!folded) {
+      const leg = $('[data-act="leg-' + index + '"]', body)
+      leg?.focus({ preventScroll: true })
+      leg?.closest('.stop')?.scrollIntoView({ block: 'nearest' })
+    }
   }
   function showLeg(index, mode) {
     activeLeg = index
@@ -431,7 +439,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     }
     render()
     const group = $('.mode-choices', body)
-    group.scrollIntoView({ block: 'nearest' })
+    if (!group) return
     const target = mode
       ? $('[data-mode="' + mode + '"]', group)
       : $('[data-act="leg-' + (index + 1) + '"]', body)
@@ -443,7 +451,14 @@ export function openPlanner(city, trip, exit, showTrips) {
       if (e.key === 'Escape' && !modal.open) leaveDrive()
       return
     }
-    if (e.key === 'Escape' && !modal.open && activeLeg >= 0) exitLeg()
+    if (modal.open || folded || !planning || searchKey || activeLeg < 0) return
+    if (e.key === 'Escape') return exitLeg()
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key))
+      return
+    e.preventDefault()
+    e.stopPropagation()
+    const next = activeLeg + (e.key === 'ArrowLeft' ? -1 : 1)
+    if (next >= 0 && next < segments.length) showLeg(next)
   }
   document.addEventListener('keydown', onKey)
   function previewStop(event) {

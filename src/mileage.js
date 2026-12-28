@@ -4,7 +4,7 @@ import './mileage.css'
 
 export function viewButton(tracing) {
   const name = tracing ? '地点' : '轨迹'
-  return `<button class="view-switch" data-act="view" title="切换到${name}视图" aria-pressed="${tracing}">${icon(tracing ? 'MapPin' : 'Route', 16)}${name}</button>`
+  return `<button class="view-switch" data-act="view" aria-label="切换到${name}视图" title="切换到${name}视图" aria-pressed="${tracing}">${icon(tracing ? 'MapPin' : 'Route', 16)}${name}</button>`
 }
 export function mileage(segments) {
   const { km, minutes } = totals(segments)

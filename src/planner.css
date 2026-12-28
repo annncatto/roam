@@ -216,52 +216,6 @@
     rotate: 360deg;
   }
 }
-.stops {
-  max-height: min(49dvh, 510px);
-  margin-top: 11px;
-  padding: 2px 1px 0;
-}
-.stop {
-  position: relative;
-}
-.stop + .stop:before {
-  content: '';
-  position: absolute;
-  left: 18px;
-  top: 0;
-  bottom: 100%;
-  border-left: 2px solid transparent;
-  transition: border-color 0.16s;
-  pointer-events: none;
-}
-.stop:has(> .leg:is(:hover, :focus-visible, [aria-expanded='true'])):before {
-  bottom: 46px;
-  border-color: var(--blue);
-}
-.stop-line {
-  position: relative;
-  min-height: 38px;
-  gap: 7px;
-}
-.seq {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  font: 600 19px/1 var(--narrow);
-}
-.stop-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 7px;
-  font-weight: 600;
-  padding: 5px 0;
-  font-size: 16px;
-}
-.stop-detail > strong,
-.stop-detail > small {
-  grid-column: 1;
-}
 .stop-detail > strong {
   display: flex;
   align-items: baseline;
@@ -278,20 +232,6 @@
 }
 .stop-detail > small {
   margin: 1px 0 0;
-}
-.stop-detail .stop-symbol,
-.stop-detail > svg {
-  grid-area: 1 / 2 / 3;
-  display: flex;
-  color: var(--muted);
-}
-.stop-detail > svg,
-.stop-detail:is(:hover, :focus-visible) .stop-symbol {
-  opacity: 0;
-}
-.stop-detail:is(:hover, :focus-visible) > svg {
-  opacity: 1;
-  color: inherit;
 }
 .stop-detail:active {
   color: var(--focus);
@@ -335,29 +275,6 @@
 .ghost {
   opacity: 0.28;
   background: #e9edff;
-}
-.leg {
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #7b7e8b;
-  margin-left: 43px;
-  padding: 5px 0;
-  max-width: calc(100% - 43px);
-  white-space: nowrap;
-}
-.leg svg:first-child {
-  transition:
-    scale 0.16s,
-    color 0.16s;
-}
-.leg:is(:hover, :focus-visible, [aria-expanded='true']) svg:first-child {
-  color: var(--blue);
-  scale: 1.14;
-}
-.leg:is(:hover, :focus-visible),
-.leg[aria-expanded='true'] {
-  color: var(--blue);
 }
 .stops:empty {
   display: none;
@@ -569,9 +486,6 @@ textarea:focus,
   #planner .zoom button {
     height: 37px;
   }
-  .stops {
-    max-height: min(30dvh, 239px);
-  }
   .setup-body {
     max-height: 37dvh;
   }
@@ -698,17 +612,9 @@ textarea:focus,
     rotate: 180deg;
   }
 }
-.leg[aria-expanded='true'] svg:last-child {
-  rotate: 180deg;
-}
 .mode-choices {
   display: flex;
   gap: 4px;
-  margin: 1px 0 5px 43px;
-  scroll-margin-block: 32px 56px;
-}
-.mode-choices:has(+ .stop-line small) {
-  scroll-margin-bottom: 68px;
 }
 .mode-choices button {
   flex: 1;

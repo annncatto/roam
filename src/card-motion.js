@@ -8,6 +8,22 @@ export function cardMotion(card) {
     if (!node || reduced.matches) return
     node.animate(frames, { duration, easing: 'cubic-bezier(.16,1,.3,1)' })
   }
+  const reveal = (node, dir = 1) => {
+    if (!node) return
+    animate(
+      node,
+      [
+        { translate: dir * 21 + 'px 0', opacity: 0.45 },
+        { translate: '0 0', opacity: 1 },
+      ],
+      190,
+    )
+    animate(
+      node.querySelector('.burn'),
+      [{ transform: 'translateX(210px)' }, { transform: 'translateX(0)' }],
+      285,
+    )
+  }
   let view,
     gesture,
     offsetX = 0,
@@ -108,7 +124,8 @@ export function cardMotion(card) {
       // Wait for the new day's DOM so the departing selection cannot be reanimated.
       queueMicrotask(() => {
         if (key !== view) return
-        const content = body.querySelector('.setup-body,.stops,.stats,.choices')
+        reveal(body.querySelector('.target,.cal-fields'), dir)
+        const content = body.querySelector('.setup-body,.stops,.stats,.choices,.pair-card')
         animate(
           content,
           [
@@ -128,20 +145,11 @@ export function cardMotion(card) {
       const seq = card.querySelector('[data-act="visit-' + i + '"]')
       const marker = document.querySelector('[data-stops~="' + i + '"] b')
       const next = card.querySelector('.stop-line[aria-current="step"]')
-      const segment = card.querySelector('[data-meter="' + i + '"]')
-      animate(segment, [{ transform: 'scaleY(1.9)' }, { transform: 'none' }], 280)
       animate(card.querySelector('.day-count b'), [{ translate: '0 4px' }, { translate: '0' }], 220)
       // A later stop checked out of order must not move the list back to the beginning.
       if (next && Number(next.dataset.stop) >= i) {
         next.scrollIntoView({ block: 'nearest', behavior: reduced.matches ? 'instant' : 'smooth' })
-        animate(
-          next.querySelector('.stop-scene'),
-          [
-            { transform: 'translateX(20px)', opacity: 0 },
-            { transform: 'none', opacity: 1 },
-          ],
-          330,
-        )
+        reveal(next)
       }
       for (const part of [seq, marker])
         animate(

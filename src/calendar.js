@@ -1,3 +1,4 @@
+import { scene } from './scene'
 import { icon } from './ui'
 import './calendar.css'
 
@@ -62,7 +63,7 @@ export function calendarHTML(draft) {
       ${date > limit ? 'disabled title="行程最长 90 天"' : ''}><span>${+date.slice(-2)}</span></button>`)
   }
   return `<div class="cal-root">
-    <div class="cal-fields">${dateField(draft, 'start')}
+    <div class="cal-fields">${scene()}${dateField(draft, 'start')}
       <span class="cal-span">${(stamp(draft.end) - stamp(draft.start)) / DAY + 1} 天</span>${dateField(draft, 'end')}
     </div>
     <div class="cal-nav">

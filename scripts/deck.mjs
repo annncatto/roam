@@ -74,11 +74,30 @@ async function desktopTest() {
   await page.locator('.stop-detail').first().hover()
   await page.waitForSelector('[data-stops~="0"].linked')
   await page.locator('.leg').first().hover()
-  const line = await page
-    .locator('.stop')
-    .nth(1)
-    .evaluate((e) => getComputedStyle(e, ':before').borderLeftStyle)
-  assert.equal(line, 'solid')
+  const leg = page.locator('.leg').first()
+  assert.equal(await leg.evaluate((el) => getComputedStyle(el).color), 'rgb(35, 75, 224)')
+  await leg.click()
+  await page.waitForSelector('.pair-nav')
+  assert.equal(await page.locator('.stop-line').count(), 2)
+  assert.equal(await page.locator('.stop-scene').count(), 1)
+  await page.click('[aria-label="下一段"]')
+  assert.equal(await page.locator('.target').getAttribute('data-stop'), '2')
+  await page.click('[aria-label="上一段"]')
+  assert.equal(await page.locator('.target').getAttribute('data-stop'), '1')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.locator('.target').getAttribute('data-stop'), '2')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await page.locator('.target').getAttribute('data-stop'), '1')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.stop').count(), 9)
+  const list = page.locator('.stops')
+  const saved = await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop
+  })
+  await page.click('[data-act=leg-8]')
+  await page.click('.pair-nav [aria-expanded=true]')
+  assert.equal(await list.evaluate((el) => el.scrollTop), saved)
   await page.close()
 }
 

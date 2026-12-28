@@ -1,32 +1,33 @@
-/* The header is also the grab surface. Angled cuts echo the day markers. */
 #planner :is(button, b, time, small, strong, .stats span) {
   font-variant-numeric: tabular-nums;
 }
 #card {
-  --gutter: 17px;
-  --head: 68px;
+  --gutter: 18px;
+  --head: 77px;
+  --accent: #181b21;
+  --quick: cubic-bezier(0.16, 1, 0.3, 1);
   padding: 0;
-  background: none;
-  box-shadow: none;
-  filter: drop-shadow(4px 5px 0 #191e2930) drop-shadow(0 8px 16px #1b243418);
+  background: var(--paper);
+  box-shadow:
+    3px 5px 0 #161d3026,
+    0 12px 30px #1d24321c;
 }
 #body {
-  padding: 0 var(--gutter) var(--gutter);
-  background: var(--paper);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+  padding: 0 var(--gutter) 15px;
+}
+#card:is([data-view^='day'], [data-view^='pair']) #body {
+  overflow: visible;
 }
 #body .deck-head,
 #body .find {
-  position: relative;
   display: flex;
-  margin: 0 calc(-1 * var(--gutter)) 16px;
+  position: relative;
   align-items: center;
   justify-content: space-between;
-  padding: 0 53px 0 var(--gutter);
-  color: #f9f8f3;
-  background: #171a22;
+  margin: 0 calc(-1 * var(--gutter)) 9px;
+  padding: 0 50px 0 var(--gutter);
   height: var(--head);
-  gap: 6px;
+  gap: 5px;
 }
 .deck-head {
   cursor: grab;
@@ -36,26 +37,17 @@
 .deck-head:active {
   cursor: grabbing;
 }
-.deck-head:before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 4px;
-  height: 100%;
-  background: var(--focus);
-}
 #card .fold {
   position: absolute;
-  right: 6px;
+  right: 8px;
   top: calc(var(--head) / 2 - 18px);
   height: 36px;
   width: 36px;
-  color: white;
 }
-#card .fold:hover,
-.deck-head .round:hover {
-  background: #ffffff1c;
+#card :is(.deck-head, .find) button:hover,
+#card .fold:hover {
+  color: var(--blue);
+  background: none;
 }
 .deck-title,
 .progress,
@@ -68,52 +60,46 @@
   white-space: nowrap;
 }
 .deck-title b {
-  font: 600 42px/1 var(--narrow);
-  letter-spacing: -0.04em;
-  transform: skewX(-8deg);
+  font: 600 52px/0.85 var(--narrow);
+  letter-spacing: -0.045em;
 }
 .deck-title h2 {
-  font-size: 18px;
-  letter-spacing: 0.05em;
-}
-.progress {
-  gap: 3px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 .progress button {
-  position: relative;
-  width: 32px;
-  height: 34px;
-  color: #a0a7b4;
+  width: 33px;
+  height: 36px;
+  color: #888f9e;
 }
-.progress button.active,
-.progress button:hover {
-  color: var(--ink);
-  background: var(--paper);
-  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+.progress button.active {
+  color: var(--blue);
+}
+.progress button.active svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
 }
 .progress button.past {
-  color: white;
+  color: var(--ink);
 }
 #card .actions .primary,
 #body > .primary {
   margin: 6px 0 0;
   border-radius: 0;
-  padding: 11px 16px;
-  min-height: 43px;
-  background: var(--ink);
+  padding: 10px 16px;
+  min-height: 42px;
+  background: var(--accent);
   font-weight: 600;
   font-size: 15px;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
-}
-#body > .primary {
-  margin-top: 13px;
 }
 #card .actions .primary:hover,
 #body > .primary:hover {
   background: var(--blue);
 }
 #card .actions .primary svg {
-  transition: transform 0.16s;
+  transition: transform 0.17s var(--quick);
 }
 #card .actions .primary:hover svg {
   transform: translateX(7px);
@@ -121,42 +107,57 @@
 #card .actions .round {
   margin-top: 6px;
 }
+#card[data-view='step0'] .setup-body {
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+}
+#card .cal-fields {
+  margin: 0 calc(-1 * var(--gutter)) 8px;
+  height: 72px;
+  position: relative;
+  display: flex;
+  gap: 12px;
+  background: var(--accent);
+  padding: 0 var(--gutter);
+}
 #card .cal-field {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
   border: 0;
-  background: #ecebe8;
-  border-radius: 0;
-  justify-content: space-around;
-  padding: 0 10px;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  height: 58px;
+  gap: 3px;
+  color: #a8abba;
+}
+#card .cal-field span {
+  font-size: 11px;
+  color: inherit;
 }
 #card .cal-field strong {
-  font: 600 25px/1 var(--narrow);
-  letter-spacing: 0.01em;
+  font: 600 29px/1 var(--narrow);
+  letter-spacing: 0.015em;
 }
-#card .cal-field[aria-pressed='true'] {
-  background: #e3e7f7;
-  box-shadow: inset 0 -2px var(--blue);
+#card .cal-field[aria-pressed='true'],
+#card .cal-field:hover {
+  color: #fff;
 }
 #card .cal-span {
+  color: #d9dce4;
   font-size: 12px;
-  color: #545965;
+  white-space: nowrap;
 }
 #card .cal-start span,
 #card .cal-end span {
   background: var(--blue);
   border-radius: 0;
-  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
-}
-#card .cal-nav {
-  margin: 6px 0;
-}
-#card .cal-day span {
-  transition:
-    background 0.14s,
-    transform 0.18s;
 }
 #card .cal-day:hover:not(:disabled) span {
   background: var(--ink);
-  color: #fff;
+  color: white;
   border-radius: 0;
   transform: translateY(-2px);
 }
@@ -164,23 +165,9 @@
   gap: 7px;
   padding-left: 8px;
 }
-#body .find input::placeholder {
-  color: #bbbfc9;
-}
-#body .find .round {
-  color: white;
-  background: none;
-}
-#body .find .round:hover {
-  background: #ffffff1c;
-}
-.daybar:before {
-  display: none;
-}
 #body .daybar {
-  gap: 4px;
-  padding-left: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 0;
+  padding-left: 9px;
 }
 .days {
   touch-action: pan-x;
@@ -194,217 +181,422 @@
 .days button {
   flex: 0 0 calc((100% - 2px) / 3);
   flex-direction: column;
-  gap: 2px;
-  height: 52px;
-  color: #b5b9c2;
-  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0% 100%);
+  gap: 5px;
+  height: calc(var(--head) - 6px);
+  color: #848993;
 }
 .days b,
 .days i {
-  font: 600 25px/1 var(--narrow);
+  font: 600 24px/1 var(--narrow);
 }
 .days b {
   display: flex;
   align-items: baseline;
-  gap: 1px;
-  transform: skewX(-7deg);
+  gap: 2px;
+  letter-spacing: -0.02em;
 }
 .days i {
-  font-size: 16px;
+  font-size: 15px;
 }
 .days small {
-  font: 10px var(--mono);
+  font: 10px/1.1 var(--mono);
   color: inherit;
 }
-.days button:hover {
-  background: #343741;
-  color: white;
+.days .active {
+  color: var(--accent);
+  gap: 3px;
 }
-.days button.active {
-  background: var(--paper);
+.days .active b {
+  font-size: 38px;
+  transform: skew(-6deg);
+  letter-spacing: -0.035em;
+}
+.days .active small {
   color: var(--day);
-}
-#card .view-switch {
-  height: 44px;
-  min-width: 36px;
-}
-#card .view-switch:hover,
-#card .view-switch[aria-pressed='true'] {
-  color: white;
-  background: #ffffff1b;
 }
 #card .deck-head button:focus-visible {
   outline: 1px solid currentColor;
   outline-offset: -4px;
 }
+#card .view-switch {
+  font-size: 0;
+  gap: 0;
+  height: 36px;
+  min-width: 36px;
+}
+#card .view-switch svg {
+  height: 19px;
+  width: 19px;
+}
+#card .view-switch[aria-pressed='true'] {
+  color: var(--blue);
+  background: none;
+}
 #card .stats {
   border: 0;
-  padding: 8px 0 3px;
+  margin: 0;
+  padding: 10px 0;
 }
 #card .stats b {
   font-size: 41px;
   letter-spacing: -0.03em;
 }
-/* Keep the next unvisited stop distinct from the legs between stops. */
-.stop-line .seq {
+#card .stats div + div {
+  border: 0;
+}
+#card .stops,
+.pair-card {
+  margin: 0 calc(-1 * var(--gutter)) 0 calc(-1 * var(--gutter) - 12px);
+  padding: 0 0 0 12px;
+  max-height: min(53dvh, 522px);
+}
+.stop {
   position: relative;
-  isolation: isolate;
-  color: var(--day);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-right: 33px;
+  min-height: 52px;
 }
-.stop-line .seq:before {
-  content: '';
-  position: absolute;
-  inset: 5px;
-  z-index: -1;
-  background: #e2e7f8;
-  transform: skewX(-7deg);
-  transition: background 0.15s;
-}
-.stop-line .seq.visited {
-  color: white;
-}
-.stop-line .seq.visited:before {
-  background: var(--day);
-}
-.stop-line:has(.visited):not(.target) .stop-detail {
-  color: #6b707a;
-  font-weight: 500;
-}
-.stop-line.target {
-  min-height: 48px;
-  color: white;
-  background: #1b1e26;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
-}
-.stop-scene {
-  position: absolute;
-  height: 46px;
-  bottom: 0;
-  right: 0;
-  color: #373d49;
-  pointer-events: none;
-}
-.target .stop-detail,
-.target .drag {
-  position: relative;
-}
-.target .stop-detail time {
-  color: #d7dded;
-}
-.target .seq {
-  align-self: stretch;
-  height: auto;
-  color: white;
-  font-size: 30px;
-  padding-left: 3px;
-}
-.target .seq:before {
-  inset: 0;
-  transform: none;
-  background: transparent;
-}
-.target .seq:after {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 7px;
-  height: 16px;
-  background: var(--focus);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-.target .stop-detail {
-  font-size: 17px;
-}
-.target .stop-detail > small,
-.target .drag {
-  color: #c4c8d3;
-}
-.stop-line .seq.focused,
-.stop-line .seq:hover,
-.stop-line.linked .seq {
-  color: white;
-}
-.stop-line .seq:is(.focused, :hover):before,
-.stop-line.linked .seq:before {
-  background: var(--focus);
-}
-.stop-line .drag:hover {
-  color: var(--day);
-  background: #e2e7f8;
-}
-.day-footer {
-  flex: none;
+.stop-line {
+  position: static;
+  grid-column: 1;
+  grid-row: 1;
+  padding: 0 0 0 calc(var(--gutter) - 6px);
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 7px;
-  padding-top: 9px;
-}
-.day-progress {
-  flex: 1;
+  gap: 9px;
   min-width: 0;
+  min-height: 48px;
+  justify-content: flex-start;
 }
+.stop-line .seq {
+  width: 32px;
+  height: 42px;
+  position: relative;
+  color: var(--day);
+  font: 600 21px/1 var(--narrow);
+}
+.stop-line .seq.visited {
+  color: var(--day);
+}
+.stop-line:has(.visited):not(.target) .stop-detail {
+  color: #747983;
+  font-weight: 500;
+}
+.stop-line .drag {
+  position: absolute;
+  right: 2px;
+  height: 42px;
+  opacity: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #7a8291;
+}
+.stop:is(:hover, :focus-within) .drag,
+.stop-line.linked .drag {
+  opacity: 1;
+}
+.stop-line .drag:hover {
+  background: none;
+  color: var(--day);
+}
+.stop-line .stop-detail {
+  min-height: 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  font-size: 16px;
+  gap: 2px;
+  line-height: 1.25;
+  font-weight: 600;
+  padding: 3px 0;
+  position: relative;
+}
+.stop-detail > strong {
+  align-items: center;
+  gap: 6px;
+}
+.stop-detail > small {
+  font-size: 12px;
+  font-weight: 400;
+  flex: none;
+}
+.stop-line .stop-detail time {
+  font: 600 17px/1 var(--narrow);
+}
+.stop-line:not(.target):is(.linked, :hover) .stop-detail,
+.stop-line:not(.target):is(.linked, :hover) .seq {
+  color: var(--focus);
+}
+.stop-line:not(.target):is(.linked, :hover) .stop-detail {
+  translate: 3px 0;
+}
+.stop-line .stop-detail {
+  transition:
+    translate 0.18s var(--quick),
+    color 0.14s;
+}
+.stop .leg {
+  grid-column: 2;
+  grid-row: 1;
+  height: 42px;
+  margin: 0;
+  padding: 0 2px 0 5px;
+  gap: 6px;
+  max-width: none;
+  justify-content: flex-end;
+  line-height: 1.3;
+  color: #757d8b;
+  font-size: 12px;
+  font-weight: 400;
+}
+.leg span {
+  flex: none;
+}
+.leg small {
+  color: inherit;
+  font-size: inherit;
+}
+.leg svg {
+  flex: none;
+}
+.stop .leg:is(:hover, :focus-visible) {
+  color: var(--day);
+}
+.stop.current {
+  display: block;
+  padding: 0;
+}
+/* Keep the arrival estimate with its destination as focus advances. */
+.stop.current .leg {
+  position: absolute;
+  z-index: 1;
+  bottom: 6px;
+  left: calc(var(--gutter) + 35px);
+  padding: 0;
+  height: 28px;
+  color: #d4d6dc;
+}
+.stop.current .leg:is(:hover, :focus-visible) {
+  color: white;
+}
+.stop.current:has(.leg) .stop-detail {
+  padding-bottom: 32px;
+  padding-top: 10px;
+}
+.stop.current:has(.leg) .target {
+  min-height: 70px;
+}
+.stop-line .stop-detail > strong span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.stop-line .stop-detail > strong time {
+  flex: none;
+}
+.stop-line:not(.target) .stop-detail > strong {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.stop-line.target .stop-detail strong {
+  row-gap: 2px;
+}
+.stop-line.target .stop-detail strong span {
+  font-size: clamp(16px, 1em, 20px);
+}
+.stop-line.target .stop-detail > small {
+  max-width: 100%;
+}
+.stop-line.target .stop-detail {
+  padding-block: 7px;
+}
+
+.stop-line.target {
+  position: relative;
+  color: white;
+  background: var(--accent);
+  min-height: 72px;
+  margin-left: -10px;
+  padding-left: calc(var(--gutter) + 4px);
+  clip-path: polygon(0 5%, 100% 0, 100% 93%, 4% 100%);
+  padding-right: 42%;
+}
+#card .stop-scene {
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: 45%;
+  color: var(--accent);
+}
+.stop-line.target .seq {
+  color: white;
+  font-size: 38px;
+  letter-spacing: -0.025em;
+  transform: skew(-7deg);
+}
+.stop-line.target .seq.visited {
+  transform: none;
+}
+.target .stop-detail > strong {
+  letter-spacing: 0.02em;
+}
+.stop-line:not(.target).linked .seq {
+  color: white;
+}
+.stop-line:not(.target) .seq:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4px 0;
+  transform: scaleX(0) skewX(-8deg);
+  transform-origin: left;
+  background: var(--focus);
+  transition: transform 0.14s var(--quick);
+}
+.stop-line:not(.target) .seq {
+  isolation: isolate;
+}
+.stop-line:not(.target).linked .seq:before {
+  transform: scaleX(1) skewX(-8deg);
+}
+
+.stop-line.target .stop-detail {
+  font-size: 21px;
+  letter-spacing: 0.01em;
+}
+.target .stop-detail strong {
+  flex-wrap: wrap;
+}
+.target .stop-detail time {
+  font-size: 19px;
+  color: #e5e6eb;
+}
+.target .stop-detail > small {
+  color: #ced2da;
+}
+.target .drag {
+  color: white;
+  filter: drop-shadow(0 1px 2px #16171c);
+}
+.stop-line .seq:hover {
+  scale: 1.14;
+}
+.stop-line.target .seq:hover {
+  color: var(--focus);
+}
+.stop-line .seq:focus-visible,
+.stop-detail:focus-visible {
+  outline-offset: -2px;
+}
+.stop-line.target .seq:focus-visible,
+.target .stop-detail:focus-visible {
+  outline: 2px solid white;
+}
+@media (hover: none) {
+  .stop-line:not(.target):hover .stop-detail:not(:active) {
+    color: inherit;
+    translate: none;
+  }
+}
+
+.day-footer,
+.day-progress,
 .day-count {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: var(--day);
-  font-weight: 600;
-  font-size: 12px;
 }
-.day-count b {
-  font: 600 24px/1 var(--narrow);
+.day-footer {
+  flex: none;
+  gap: 5px;
+  margin-top: 10px;
+  justify-content: space-between;
 }
-.day-count small {
-  color: #525965;
+.day-progress {
+  gap: 11px;
+  min-width: 0;
+}
+.day-count {
+  gap: 3px;
+  white-space: nowrap;
+  color: #676e7b;
   font: 600 16px/1 var(--narrow);
 }
-.day-meter {
-  display: flex;
-  flex: 1;
-  gap: 3px;
-  margin-left: 6px;
-  transform: skewX(-12deg);
+.day-count b {
+  font-size: 21px;
+  color: var(--day);
 }
-.day-meter i {
-  flex: auto;
-  height: 7px;
-  background: #d9dce6;
-}
-.day-meter i.filled {
-  background: var(--day);
-}
-.day-meter:has(i[style]) {
-  background: #d9dce6;
-}
-.day-meter i[style] {
-  flex: none;
+.day-count svg {
+  color: var(--day);
+  stroke-width: 2.4;
 }
 .day-estimate {
   font-size: 12px;
-  color: #666d7a;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: #555d6d;
   white-space: nowrap;
-  margin-top: 2px;
 }
 .day-footer .primary {
-  width: 40%;
-  height: 44px;
+  width: auto;
+  min-height: 40px;
   margin: 0;
-  padding: 0;
+  padding: 0 12px;
   border-radius: 0;
   background: var(--day);
-  gap: 6px;
+  gap: 5px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.025em;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  letter-spacing: 0.02em;
 }
 .day-footer .primary:hover {
   background: var(--ink);
 }
-#card .mode-choices {
-  animation: rise 0.21s ease-out;
+.pair-card {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pair-card .stop-line:not(.target) {
+  padding-right: var(--gutter);
+}
+.pair-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--day);
+  font-size: 13px;
+  margin: 0 var(--gutter) 12px calc(var(--gutter) + 35px);
+}
+.pair-meta span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pair-card .mode-choices {
+  margin: 12px var(--gutter) 5px;
+  gap: 5px;
+}
+.mode-choices button[aria-pressed='true'] {
+  background: var(--day);
+}
+.pair-nav {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 42px 1fr 42px;
+  flex: none;
+}
+.pair-nav button {
+  font-size: 14px;
+  gap: 6px;
+  min-height: 36px;
+}
+.pair-nav button:hover {
+  color: var(--day);
 }
 #planner #openCard {
   background: #171a22;
@@ -437,85 +629,154 @@ body:not(.depart) #planner:not([hidden]) #card {
 @media (max-width: 700px) {
   #card {
     --gutter: 14px;
-    --head: 59px;
+    --head: 65px;
   }
   .deck-title b {
-    font-size: 35px;
+    font-size: 40px;
   }
   .deck-title h2 {
-    font-size: 16px;
+    font-size: 17px;
   }
   .progress button {
-    width: 28px;
+    width: 29px;
   }
-  #body .daybar {
-    padding-right: 46px;
+  #body .deck-head,
+  #body .find {
+    margin-bottom: 5px;
+    padding-right: 45px;
   }
-  .days button {
-    height: 46px;
+  .days .active b {
+    font-size: 30px;
   }
   .days b {
     font-size: 22px;
   }
-  #body .deck-head,
-  #body .find {
-    margin-bottom: 9px;
-  }
   #card .stops {
-    margin-top: 0;
+    max-height: min(38dvh, 310px);
+  }
+  .stop,
+  .stop-line {
+    min-height: 46px;
+  }
+  .stop-line.target,
+  #card .cal-fields {
+    min-height: 62px;
+  }
+  #card .cal-fields {
+    height: 62px;
+  }
+  #card .cal-field strong {
+    font-size: 26px;
+  }
+  .stop-line .stop-detail {
+    font-size: 15px;
+  }
+  .stop-line.target .stop-detail {
+    font-size: 18px;
+  }
+  .stop .leg {
+    font-size: 11px;
   }
   .day-footer {
-    gap: 12px;
-    padding-top: 6px;
-    margin-top: 0;
+    margin-top: 6px;
   }
-  .day-count b {
-    font-size: 22px;
-  }
-  .day-estimate {
-    margin-top: 0;
-  }
-  .stop-line.target {
-    min-height: 44px;
-  }
-  #body > .primary {
-    margin-top: 7px;
+  .day-footer .primary {
+    min-height: 39px;
   }
   #card .actions {
     margin-top: 4px;
   }
 }
 @media (max-width: 365px) {
-  #card .deck-title {
-    gap: 5px;
+  #card {
+    --gutter: 11px;
+    --head: 59px;
   }
-  #card .deck-title b {
-    font-size: 28px;
+  .deck-title {
+    gap: 6px;
   }
-  #card .deck-title h2 {
-    font-size: 14px;
+  .deck-title b {
+    font-size: 30px;
   }
-  .progress {
-    gap: 0;
+  .deck-title h2 {
+    font-size: 15px;
+  }
+  .progress button {
+    width: 27px;
+  }
+  #card .view-switch {
+    min-width: 30px;
+  }
+  .days .active b {
+    font-size: 26px;
+  }
+  #card .cal-fields {
+    gap: 9px;
+  }
+  #card .cal-field strong {
+    font-size: 22px;
   }
   #card .stats b {
-    font-size: 34px;
+    font-size: 32px;
+  }
+  .stop-line {
+    gap: 5px;
+  }
+  .stop-line.target .seq {
+    font-size: 31px;
+  }
+  .stop.current .leg {
+    left: calc(var(--gutter) + 31px);
+  }
+  .stop-line.target .stop-detail {
+    font-size: 16px;
+  }
+  .stop-line .stop-detail {
+    font-size: 14px;
+  }
+  .stop .leg {
+    gap: 4px;
+  }
+  .day-progress {
+    gap: 5px;
+    align-items: start;
+    flex-direction: column;
+  }
+  .day-estimate {
+    font-size: 11px;
   }
 }
-@media (max-height: 520px) {
+@media (max-height: 630px) {
   #card {
-    --head: 52px;
-    --gutter: 10px;
+    --head: 50px;
+    --gutter: 11px;
+  }
+  #card .cal-fields {
+    min-height: 43px;
+    height: 43px;
+    margin-bottom: 2px;
+  }
+  #card .cal-field {
+    height: 41px;
+    gap: 1px;
+  }
+  #card .cal-field strong {
+    font-size: 21px;
   }
   #body .deck-head,
   #body .find {
-    margin-bottom: 6px;
+    margin-bottom: 0;
   }
-  #card .actions,
-  #card .stops {
-    margin-top: 0;
+  #card .actions {
+    margin-top: 1px;
   }
-  #body > .primary {
-    margin-top: 6px;
+  #body {
+    padding-bottom: 10px;
+  }
+  .days button {
+    gap: 1px;
+  }
+  .days .active b {
+    font-size: 24px;
   }
 }
