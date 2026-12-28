@@ -1,24 +1,16 @@
 import { geoProjectionMutator, geoPath, geoGraticule10, geoContains, geoDistance } from 'd3-geo'
-import { mesh, feature } from 'topojson-client'
+import { borders, land, countries, candidates, favorites, rankCities } from './world'
 import { terrain } from './terrain'
 import { createRenderer } from './renderer'
 import { aperture, orbitDistance, ease, perspective, anchoredRotation } from './camera'
-import world from './earth.json'
 import { orbitPose, drift } from './orbit'
 import { approach } from './approach'
 
 import { $, esc } from './ui'
-const borders = mesh(world, world.objects.countries, (a, b) => a !== b)
-const land = feature(world, world.objects.land)
-const countries = feature(world, world.objects.countries).features
 const grid = geoGraticule10()
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 const angle = (d) => (((d % 360) + 540) % 360) - 180
-const favorites =
-  '东京 巴黎 北京 开罗 新德里 悉尼 新加坡 莫斯科 纽约 伦敦 里约热内卢 洛杉矶 开普敦 迪拜 伊斯坦布尔 内罗毕 墨西哥城 布宜诺斯艾利斯 温哥华 曼谷 马德里 雷克雅未克 利马 奥克兰 罗马 旧金山 檀香山'.split(
-    ' ',
-  )
-export function initGlobe(select, selectCountry, expandAtlas) {
+export function initMap(select, selectCountry, expandAtlas) {
   const canvas = $('#controls'),
     ctx = canvas.getContext('2d'),
     pins = $('#pins')
@@ -55,7 +47,9 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   }
   const scene = $('#scene'),
     globe = $('#globe')
-  addEventListener('roamstyle', draw)
+  const events = new AbortController()
+  const { signal } = events
+  addEventListener('roamstyle', draw, { signal })
   const small = () => w < 650
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const pointers = new Map()
@@ -83,10 +77,14 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   }
   sunrise.onclick = () =>
     setLens(sunrise.getAttribute('aria-pressed') === 'true' ? 'orbit' : 'sun', 2450)
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !paused && !flight && (mode === 'sun' || proximity > 0.6))
-      setLens('orbit', 1600)
-  })
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && !paused && !flight && (mode === 'sun' || proximity > 0.6))
+        setLens('orbit', 1600)
+    },
+    { signal },
+  )
   function resize() {
     if (paused) return
     w = innerWidth
@@ -442,23 +440,9 @@ export function initGlobe(select, selectCountry, expandAtlas) {
     const clicked = start
     await expandAtlas()
     if (start !== clicked || paused || flight) return
-    let group = cities.filter((city) => city.code === f?.properties.code)
-    const dist = (city) => geoDistance([city.lon, city.lat], c)
-    if (!group.length)
-      group = cities
-        .filter((city) => dist(city) < 0.08)
-        .sort((a, b) => dist(a) - dist(b))
-        .slice(0, 1)
-    if (!group.length) return
-    if (group.length === 1) return select(group[0])
-    // At high zoom the clicked neighbourhood matters more than prominence.
-    const score = (city, i) => 1.05 / (1 + i * 0.19) + 1.48 * Math.exp(-dist(city) * zoom * 13)
-    const nearby = group
-      .map((city, i) => ({ city, score: score(city, i) }))
-      .sort((a, b) => b.score - a.score)
-    const shortlist = [
-      ...new Set([...nearby.slice(0, zoom > 2.5 ? 4 : 2).map((r) => r.city), ...group]),
-    ].slice(0, 5)
+    const shortlist = candidates(cities, f?.properties.code, c, zoom)
+    if (!shortlist.length) return
+    if (shortlist.length === 1) return select(shortlist[0])
     travel(...c, Math.max(zoom, 1.6))
     selectCountry(shortlist)
   }
@@ -476,18 +460,13 @@ export function initGlobe(select, selectCountry, expandAtlas) {
   $('.brand').onclick = () => travel()
   $('.zoom button').onclick = () => magnify(1.35)
   $('.zoom button:last-child').onclick = () => magnify(1 / 1.35)
-  addEventListener('resize', resize)
+  addEventListener('resize', resize, { signal })
   resize()
   animationFrame = requestAnimationFrame(tick)
   return {
     setCities(list) {
       cities = list
-      ranked = [
-        ...new Set([
-          ...favorites.map((n) => cities.find((c) => c.name === n)).filter(Boolean),
-          ...cities.slice(0, 550),
-        ]),
-      ]
+      ranked = rankCities(list)
       draw()
     },
     travel,
@@ -540,6 +519,30 @@ export function initGlobe(select, selectCountry, expandAtlas) {
         renderer = null
         layer = null
       }, 12000)
+    },
+    dispose() {
+      flight?.done()
+      this.pause()
+      clearTimeout(release)
+      events.abort()
+      renderer?.dispose()
+      globe.classList.remove('shadow', 'dusk')
+      globe.style.opacity = ''
+      scene.classList.remove('zoomed')
+      sunrise.onclick = null
+      updateSunButton(false)
+      pins.hidden = false
+      pins.style.opacity = ''
+      for (const event of [
+        'pointerdown',
+        'pointerup',
+        'pointermove',
+        'pointerleave',
+        'pointercancel',
+        'wheel',
+        'keydown',
+      ])
+        canvas['on' + event] = null
     },
     resume() {
       flight?.done()

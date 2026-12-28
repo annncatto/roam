@@ -17,10 +17,10 @@ import './planner.css'
 import { cardMotion } from './card-motion'
 import './deck.css'
 
-export function openPlanner(city, trip, exit, showTrips) {
+export function openPlanner(city, trip, exit, showTrips, outline) {
   const root = $('#planner')
   root.innerHTML = `<div id="map"></div>
- <div class="citybar">${btn('home', 'ArrowLeft', '返回地球', 'capsule')}<button data-act="overview" class="capsule city-name">${esc(city.name)}${icon('LocateFixed', 18)}</button></div>
+ <div class="citybar">${btn('home', 'ArrowLeft', '返回首页', 'capsule')}<button data-act="overview" class="capsule city-name">${esc(city.name)}${icon('LocateFixed', 18)}</button></div>
  <div class="top-right">${btn('drive', 'Flag', '沿途记录', 'capsule')}${btn('metro', 'TrainFront', '地铁线路', 'capsule')}${btn('theme', 'Layers', '地图样式', 'capsule')}${btn('trips', 'Luggage', '我的旅行', 'capsule')}</div>
  <div id="lines" hidden></div>
  <section id="card" class="paper"><div id="body"></div>${btn('fold', 'ChevronUp', '收起', 'round fold')}</section>
@@ -438,7 +438,7 @@ export function openPlanner(city, trip, exit, showTrips) {
     drive.destroy()
     drive = null
     const back = $('[data-act=home]', root)
-    back.title = back.ariaLabel = '返回地球'
+    back.title = back.ariaLabel = '返回首页'
     render()
     map.restore(historyView)
     historyView = null
@@ -644,6 +644,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'next':
+        if (stage === 0) map.leaveOverview()
         if (stage === 2) finish()
         else {
           stage++
@@ -655,6 +656,7 @@ export function openPlanner(city, trip, exit, showTrips) {
         render()
         break
       case 'step':
+        if (stage === 0 && i > 0) map.leaveOverview()
         stage = i
         render()
         break
@@ -721,6 +723,9 @@ export function openPlanner(city, trip, exit, showTrips) {
     }
   }
   render()
+  outline.then((border) => {
+    if (!dead && border) map.outline(border, !trip && stage === 0)
+  })
   if (trip) {
     map.fit()
     stopWatching = watchDepartures(trip, toast, persist)

@@ -3,6 +3,7 @@ import { mapCamera, reveal } from './map-motion'
 import 'leaflet/dist/leaflet.css'
 import './spot-dots.css'
 import { basemap } from './basemap'
+import { cityExtent } from './city-extent'
 import { esc, icon } from './ui'
 export const symbol = (p) =>
   p.kind === 'station' ? 'TrainFront' : p.kind === 'hotel' ? 'BedDouble' : 'MapPin'
@@ -78,6 +79,7 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
     if (Math.abs(x - p.x) > 1 || Math.abs(y - p.y) > 1) camera.shift([p.x - x, p.y - y])
   }
   overview(false)
+  const extent = cityExtent(map, camera, overview)
   function needsRoads() {
     return pair
       ? !pair.straight && !pair.leg.path
@@ -400,8 +402,7 @@ export function createMap(city, onPlace, onBlank, onDrag, onStreet) {
     restore: ({ to, zoom }) => camera.go(to, zoom),
     fit,
     fitLeg: () => fit(pair),
-    overview,
-    zoom: camera.zoomBy,
+    ...extent,
     remove() {
       map.remove()
     },

@@ -1,0 +1,144 @@
+#globe.flat {
+  --pad: clamp(18px, 6.2vw, 40px);
+  --top: calc(env(safe-area-inset-top) + clamp(16px, 3.4dvh, 40px));
+  --bottom: calc(env(safe-area-inset-bottom) + clamp(14px, 3.2dvh, 32px));
+  --mark: clamp(98px, 32vw, 156px);
+  --search: calc(var(--top) + var(--mark) * 0.44 + clamp(10px, 2.3dvh, 24px));
+}
+.flat #planet,
+.flat .sunrise,
+.flat kbd,
+.flat #scene:before {
+  display: none;
+}
+.flat #scene {
+  top: calc(var(--search) + 52px);
+  bottom: calc(var(--bottom) + 136px);
+  touch-action: none;
+}
+.flat .brand {
+  width: var(--mark);
+}
+.flat .trips {
+  font-size: 14px;
+  height: 44px;
+}
+.flat #destination {
+  top: var(--search);
+  width: calc(100% - 2 * var(--pad));
+}
+.flat #destination input {
+  font-size: 16px;
+}
+.flat .results {
+  max-height: min(405px, 100dvh - var(--search) - 70px);
+}
+.flat .home-actions {
+  bottom: var(--bottom);
+  max-width: calc(100% - 2 * var(--pad) - 84px);
+}
+.flat #random {
+  height: 44px;
+  font-size: 15px;
+}
+.flat .home-route {
+  font-size: 14px;
+}
+.flat .tools {
+  bottom: var(--bottom);
+  right: calc(var(--pad) - 10px);
+  gap: 2px;
+}
+.flat .tools .capsule,
+.flat .zoom button,
+.flat .style-picker,
+.flat .about {
+  width: 44px;
+  height: 44px;
+}
+.flat .tools .zoom {
+  height: auto;
+}
+.flat .style-picker,
+.flat .about {
+  left: calc(var(--pad) - 10px);
+  bottom: var(--bottom);
+}
+.flat .about {
+  bottom: calc(var(--bottom) + 44px);
+}
+.flat .pin {
+  height: 44px;
+  min-width: 44px;
+  touch-action: none;
+  transition: none;
+}
+.flat .pin span {
+  font-size: 14px;
+  padding: 2px 4px;
+  background: #efeee9ec;
+  color: var(--ink);
+  font-weight: 600;
+}
+.flat .pin:is(:active, :focus-visible) span {
+  color: var(--planned);
+  transform: none;
+}
+@media (hover: none) {
+  .flat .home-route:not(:focus-visible) .route-peek {
+    display: none;
+  }
+}
+@media (min-width: 510px) and (orientation: landscape) and (max-height: 540px) {
+  #globe.flat {
+    --top: max(14px, env(safe-area-inset-top));
+    --bottom: max(12px, env(safe-area-inset-bottom));
+    --pad: max(20px, env(safe-area-inset-left));
+    --column: clamp(166px, 27vw, 240px);
+    --mark: clamp(94px, 15vw, 128px);
+    --search: calc(var(--top) + var(--mark) * 0.44 + 7px);
+    --right: max(16px, env(safe-area-inset-right));
+  }
+  .flat #scene {
+    inset: var(--top) calc(var(--right) + 52px) var(--bottom) calc(var(--pad) + var(--column) + 12px);
+  }
+  .flat .brand {
+    top: var(--top);
+    left: var(--pad);
+    translate: none;
+  }
+  .flat #destination,
+  .flat .home-actions {
+    left: var(--pad);
+    translate: none;
+    width: var(--column);
+    max-width: var(--column);
+    align-items: flex-start;
+  }
+  .flat .home-actions {
+    top: calc(var(--search) + 52px);
+    bottom: auto;
+  }
+  .flat .trips {
+    left: var(--pad);
+    right: auto;
+    top: auto;
+    bottom: var(--bottom);
+  }
+  .flat .tools {
+    right: var(--right);
+  }
+  .flat .style-picker,
+  .flat .about {
+    left: auto;
+    right: var(--right);
+    top: var(--top);
+    bottom: auto;
+  }
+  .flat .about {
+    top: calc(var(--top) + 44px);
+  }
+  .flat #homeRoutes small span {
+    display: none;
+  }
+}

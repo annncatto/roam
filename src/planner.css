@@ -665,3 +665,14 @@ textarea:focus,
 .mode-choices button:hover {
   box-shadow: inset 0 0 0 1px var(--ink);
 }
+#map .city-boundary {
+  pointer-events: none;
+  stroke-linejoin: round;
+}
+#map.city-extent .city-boundary {
+  stroke-width: 1.35px;
+  stroke-opacity: 1;
+}
+#map.city-extent .point:not(.planned) strong {
+  display: none;
+}

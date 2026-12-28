@@ -2,13 +2,15 @@
 
 [打开 Yaoye](https://annncatto.github.io/yaoye/)
 
-界面预览　[地球](docs/home.webp) · [批量添加](docs/search.webp) · [手机多选](docs/multi.webp) · [附近景点](docs/spots.webp) · [桌面行程](docs/route.webp) · [手机行程](docs/phone.webp) · [双站视图](docs/pair.webp)
+界面预览　[地球](docs/home.webp) · [手机首页](docs/mobile-home.webp) · [市界](docs/city-boundary.webp) · [批量添加](docs/search.webp) · [手机多选](docs/multi.webp) · [附近景点](docs/spots.webp) · [桌面行程](docs/route.webp) · [手机行程](docs/phone.webp) · [双站视图](docs/pair.webp)
 
-拖动地球或按 `/` 搜索城市。点国家时，优先展示点击位置附近的城市，再从常用目的地补足，最多显示五个。随机目的地从完整城市目录等概率抽取。首页左下角图层按钮切换自然、航拍和雾白。右侧日出按钮进入地平线近景，可停留、拖动，点地球图标回到全球视角。
+手机横竖屏都显示平面世界地图，可以拖动、双指缩放或直接点城市。平板和桌面宽屏可拖动地球。点搜索框或按 `/` 搜索城市。点国家时，优先展示点击位置附近的城市，再从常用目的地补足，最多显示五个。随机目的地从完整城市目录等概率抽取。首页左下角图层按钮切换自然、航拍和雾白。地球视图右侧的日出按钮进入地平线近景，可停留、拖动，点地球图标回到全球视角。
 
 首页「随机目的地」下方显示公开路线的城市名。悬停或用键盘聚焦可预览路线图、作者和日期。点城市名查看每天的站点，点右侧箭头或按键盘左右键翻页。未发布的本机行程只在「我的旅行」里显示。
 
 ## 安排行程
+
+选城后，日期页用细线显示可用的行政边界。进入车站选择时回到主城区。点左上角城市名可在市界和城区间切换。打开已有行程时优先显示当天路线。部分沿海城市的市界包含海域，远离城区的离岛可平移查看。未匹配到市界的城市直接显示主城区。
 
 1. 在日历上依次选择出发日和返程日。单日行程点两次同一天即可，最长 90 天。
 2. 选抵达站和返程站。首次选抵达站时会自动填入同一返程站，可以单独更改。可分别填写到站、发车时间，选提前 5 至 120 分钟提醒。提醒采用本机时区，只在这份行程页面可见时出现。离开网页后需要提醒时，选择「导出日历」，将 ICS 文件导入系统日历并检查通知设置。住宿支持分晚设置。未确定的项目可留空。
@@ -42,9 +44,11 @@ OpenFreeMap 或备用 OpenStreetMap 底图会收到浏览区域对应的瓦片�
 
 ## 显示与性能
 
-首页空闲时镜头在全球与日出近景之间连续移动。拖动、搜索或打开旅行库时自动运镜暂停。首次选城降落约 2.0 至 2.2 秒，返回地球再选城约 1.2 秒。点按、滚轮或 Esc 可跳过降落。系统开启减少动态效果时直接切换。地球用历史卫星图和云图绘制，日照方向、海面反射、大气和近景云层采用视觉近似。云层与光照不反映实时天气。
+手机首页采用米勒圆柱投影，复用本地的海岸线和国界。平面图不加载地球渲染器、地表贴图和云图。拖动与双指缩放时降低画布分辨率，松手后恢复，静止时停止绘制。进城后直接显示规划地图。
 
-首屏内嵌 640 × 320 的地表预览，等待高分辨率纹理时也能显示光照。窄屏或节省流量模式只取小尺寸纹理。全屏文字与地球分层，动画连续掉帧时仅下调地球分辨率。空闲旋转在 60 Hz 屏幕约每秒绘制 30 次。进入城市即暂停绘制，停留 12 秒后释放地球纹理。WebGL 2 或 AVIF 不可用时回退到 Canvas，省略日出。
+平板和桌面的地球首页空闲时镜头在全球与日出近景之间连续移动。拖动、搜索或打开旅行库时自动运镜暂停。首次选城降落约 2.0 至 2.2 秒，返回地球再选城约 1.2 秒。点按、滚轮或 Esc 可跳过降落。系统开启减少动态效果时直接切换。地球用历史卫星图和云图绘制，日照方向、海面反射、大气和近景云层采用视觉近似。云层与光照不反映实时天气。
+
+地球视图内嵌 640 × 320 的地表预览，等待高分辨率纹理时也能显示光照。窄屏或节省流量模式只取小尺寸纹理。全屏文字与地球分层，动画连续掉帧时仅下调地球分辨率。空闲旋转在 60 Hz 屏幕约每秒绘制 30 次。进入城市即暂停绘制，停留 12 秒后释放地球纹理。WebGL 2 或 AVIF 不可用时回退到 Canvas，省略日出。
 
 行程卡在构建时用简化的热扩散与相变模型计算一次消融轮廓。浏览器只加载 SVG 路径，切换目的地时用这条轮廓揭开剪影。
 
@@ -65,6 +69,9 @@ npm run dev
 ```sh
 export URL=http://127.0.0.1:4173/
 node scripts/check.mjs
+node scripts/phone-map.mjs
+node scripts/city-extent.mjs
+node scripts/local-trip.mjs
 node scripts/cities.mjs
 node scripts/deck.mjs
 node scripts/multi-place.mjs
@@ -81,12 +88,14 @@ W=390 H=844 DPR=2 node scripts/performance.mjs
 SLOW_TEXTURES=1 node scripts/performance.mjs
 ```
 
-多选测试检查跨日标记、地图点选、批量加入和保存。分段测试检查逐段选择、跨站预览和配色。视野测试检查新增地点与返回日程时的镜头位置。历史轨迹测试验证旧记录可编辑，且无需读取定位。首页测试覆盖路线翻页、空列表与加载失败。公开路线测试模拟本站的路线索引，验证不同作者和设备之间的副本，不会创建真实 Issue。缩放脚本可用 `TILE=/path/to/urban.pbf` 指定密集街区样本，在不同版本间重放同一组操作。性能脚本报告初始资源响应体大小、浏览器实际渲染器、WebGL 提交帧间隔和帧缓冲大小。桌面模拟小屏只能验证布局和资源选择。
+手机首页测试覆盖横竖屏、双指缩放和国家点选。市界测试验证图层切换和缺失数据回退。本机存储测试关闭并重新打开两次页面，核对私人行程、笔记与打卡。多选测试检查跨日标记、地图点选、批量加入和保存。分段测试检查逐段选择、跨站预览和配色。视野测试检查新增地点与返回日程时的镜头位置。历史轨迹测试验证旧记录可编辑，且无需读取定位。首页测试覆盖路线翻页、空列表与加载失败。公开路线测试模拟本站的路线索引，验证不同作者和设备之间的副本，不会创建真实 Issue。缩放脚本可用 `TILE=/path/to/urban.pbf` 指定密集街区样本，在不同版本间重放同一组操作。性能脚本报告初始资源响应体大小、浏览器实际渲染器、WebGL 提交帧间隔和帧缓冲大小。桌面模拟小屏只能验证布局和资源选择。
 
 GitHub Pages 的发布来源选 GitHub Actions。拉取请求运行单元测试和构建，合入 `main` 或创建、编辑、关闭、重开、转移、删除 Issue 时重新构建并发布 `dist/`。公开路线会在部署成功后更新。部署配置见 [pages.yml](.github/workflows/pages.yml)。
 
 | 目录或模块                                                              | 维护内容                                     |
 | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `src/atlas.js`、`world.js`、`atlas.css` | 手机平面地图和两种首页共用的地理数据 |
+| `src/city-extent.js`、`boundary.js`、`scripts/boundaries.py` | 市界图层、按需读取与行政区快照 |
 | `src/globe.js`、`terrain.js`、`cities.js`                               | 透视投影、地形采样、国家拾取和城市检索       |
 | `src/camera.js`、`renderer.js`、`earth.frag`                            | 轨道相机、纹理和光照                         |
 | `src/orbit.js`、`approach.js`、`map-motion.js`                          | 日出、降落、路段镜头和方向动画               |
@@ -107,6 +116,7 @@ GitHub Pages 的发布来源选 GitHub Actions。拉取请求运行单元测试�
 
 ## 数据署名
 
+- [市界数据与更新方法](data/README.md)使用 [OpenStreetMap US Layercake](https://layercake.openstreetmap.us/layers/boundaries/) 的行政区数据，© OpenStreetMap contributors，衍生数据库按 ODbL 1.0 提供。
 - 地表影像采用 Reto Stöckli / NASA Earth Observatory (GSFC) 的 [Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/) [2004 年 8 月地形版](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/august/world.topo.200408.3x5400x2700_geo.tif)，云图取自 NASA [Blue Marble 云层合成图](https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/cloud_combined_2048.jpg)。按屏幕加载 3200 × 1600 和 1664 × 832 或 2048 × 1024 和 1120 × 560 的 AVIF。
 - 地形与国界来自 [Natural Earth](https://www.naturalearthdata.com/) 公共领域数据。地形使用 Natural Earth II 的 NE2_50M_SR_W 栅格，等距圆柱投影，缩小至 2048 × 1024 WebP。国界通过 world-atlas 提供，Linux 下安装 iso-codes 后可用 `node scripts/atlas.mjs` 重新生成。
 - 城市索引整理自 Natural Earth、[GeoNames](https://www.geonames.org/) 及人工补充，增加译名、拼音和显示优先级。GeoNames 数据遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。城市补查使用 [Open-Meteo](https://open-meteo.com/)。

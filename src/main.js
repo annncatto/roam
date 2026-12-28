@@ -1,15 +1,15 @@
+import { loadBoundary } from './boundary'
 import { homeRoutes } from './home-routes'
 import wordmark from './wordmark.svg?raw'
 import { themePicker } from './theme'
 import './style.css'
-import { initGlobe } from './globe'
+import './atlas.css'
 import { loadCities, searchCities } from './cities'
 import { $, icon, esc, dialog, modal, toast, btn } from './ui'
 for (const el of document.querySelectorAll('[data-icon]')) el.outerHTML = icon(el.dataset.icon)
 $('.about').insertAdjacentHTML('afterend', btn('theme', 'Layers', '地图样式', 'capsule style-picker'))
 $('.style-picker').onclick = themePicker
 $('.brand').innerHTML = wordmark
-const globe = initGlobe(selectCity, list, expandAtlas)
 const box = $('#destination'),
   input = $('input', box),
   results = $('.results'),
@@ -20,13 +20,38 @@ let cities = __FEATURED_CITIES__,
   request,
   timer,
   planning = false
-globe.setCities(cities)
+// Touch phones keep the same map when rotated. Narrow windows get it too.
+const phone = matchMedia(
+  '(max-width: 700px), (max-width: 1000px) and (max-height: 530px) and (pointer: coarse)',
+)
+let home, flat
+async function mountMap() {
+  if (planning) return
+  home?.dispose()
+  home = null
+  $('#pins').replaceChildren()
+  const mobile = phone.matches
+  flat = mobile
+  $('#globe').classList.toggle('flat', mobile)
+  $('.sunrise').hidden = true
+  try {
+    const { initMap } = await (mobile ? import('./atlas') : import('./globe'))
+    if (planning || home || flat !== mobile) return
+    home = initMap(selectCity, list, expandAtlas)
+    home.setCities(cities)
+  } catch (error) {
+    console.error(error)
+    toast('世界地图加载失败，仍可搜索城市')
+  }
+}
+phone.onchange = mountMap
+mountMap()
 let allCities
 function expandAtlas() {
   allCities ??= loadCities()
     .then((rows) => {
       cities = rows
-      globe.setCities(rows)
+      home?.setCities(rows)
     })
     .catch(() => {
       allCities = null
@@ -122,7 +147,8 @@ $('#random').onclick = async (e) => {
   await expandAtlas()
   if (planning || !cities.length) return
   const city = cities[Math.floor(Math.random() * cities.length)]
-  globe.travel(city.lon, city.lat, 1.45, () => selectCity(city))
+  if (!home || flat) return selectCity(city)
+  home.travel(city.lon, city.lat, 1.45, () => selectCity(city))
 }
 let clean
 async function selectCity(city, trip) {
@@ -130,17 +156,18 @@ async function selectCity(city, trip) {
   planning = true
   reset()
   modal.close()
-  const moving = !trip && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const moving = !!home && !flat && !trip && !matchMedia('(prefers-reduced-motion: reduce)').matches
   if (moving) document.body.classList.add('depart')
   // Stop the globe independently of the planner download, even on a slow network.
-  const flight = (moving ? globe.land(city) : Promise.resolve()).then(globe.pause)
+  const flight = (moving ? home.land(city) : Promise.resolve()).then(() => home?.pause())
   try {
+    const outline = loadBoundary(city)
     const { openPlanner } = await import('./planner')
     const planner = $('#planner')
     // A tap that skips descent must not select a marker behind the clouds.
     planner.inert = moving
     planner.hidden = false
-    clean = openPlanner(city, trip, goHome, showTrips)
+    clean = openPlanner(city, trip, goHome, showTrips, outline)
     await flight
     planner.inert = false
     $('#globe').hidden = true
@@ -160,8 +187,9 @@ function goHome() {
   $('#planner').hidden = true
   $('#globe').hidden = false
   refreshRoutes()
-  globe.resume()
-  globe.travel()
+  if (!home || flat !== phone.matches) return mountMap()
+  home.resume()
+  if (!flat) home.travel()
 }
 async function showTrips(issue) {
   const { library } = await import('./library')
@@ -188,5 +216,5 @@ if (/^[1-9]\d{0,12}$/.test(routeNumber)) showTrips(Number(routeNumber))
 $('.about').onclick = () =>
   dialog(
     'Yaoye',
-    `<p>旅行自动保存在此浏览器。发布到 GitHub 后，所有人都能查看和保存副本。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
+    `<p>旅行自动保存在此浏览器。发布到 GitHub 后，所有人都能查看和保存副本。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br><a href="https://layercake.openstreetmap.us/layers/boundaries/" target="_blank">市界 · OpenStreetMap US Layercake</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
   )
