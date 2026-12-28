@@ -66,7 +66,7 @@ export function createRenderer(canvas, redraw) {
     alpha: true,
     antialias: false,
     depth: false,
-    premultipliedAlpha: false,
+    premultipliedAlpha: true,
   })
   if (!gl) return null
   const compact =
@@ -224,16 +224,21 @@ export function createRenderer(canvas, redraw) {
         clouds === Infinity ? 0 : moving ? Math.min(1, Math.max(0, (now - clouds) / 270)) : 1,
       )
 
-      // Avoid shading open space outside the atmosphere.
-      const halo = 1 + 350 / 6371
-      if (night === 0 && distance > halo) {
+      // The daylight haze fades out before the crop. The sun and the
+      // descent's cloud pass both need the full viewport.
+      const halo = 1 + 200 / 6371
+      if (night === 0 && arrival <= 0.225 && distance > halo) {
         const edge = (ratio * focal * halo) / Math.sqrt(distance * distance - halo * halo) + 2
+        const x = cx * ratio,
+          y = (height - cy) * ratio
+        const left = Math.max(0, Math.floor(x - edge)),
+          bottom = Math.max(0, Math.floor(y - edge))
         gl.enable(gl.SCISSOR_TEST)
         gl.scissor(
-          Math.floor(cx * ratio - edge),
-          Math.floor((height - cy) * ratio - edge),
-          Math.ceil(2 * edge) + 1,
-          Math.ceil(2 * edge) + 1,
+          left,
+          bottom,
+          Math.max(0, Math.min(w, Math.ceil(x + edge)) - left),
+          Math.max(0, Math.min(h, Math.ceil(y + edge)) - bottom),
         )
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3)

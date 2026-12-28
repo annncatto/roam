@@ -9,6 +9,10 @@ out vec4 outputColor;
 const float PI=3.14159265358979;
 const float R=6371.0;
 const vec3 haze=vec3(.34,.68,1.);
+// Filtered transparent texels must not carry a bright fringe into the paper.
+vec4 covered(vec3 color,float coverage){
+  return vec4(clamp(color,0.,1.)*coverage,coverage);
+}
 vec2 latlong(vec3 n){
   float c=cos(viewAngles.y),s=sin(viewAngles.y);
   return vec2(atan(n.x,c*n.z-s*n.y)+viewAngles.x,asin(clamp(c*n.y+s*n.z,-1.,1.)));
@@ -54,15 +58,15 @@ void main(){
     // No surface sampling during the close cloud pass. The alpha channel
     // reveals the actual street tiles beneath the lens, starting at the target.
     if(arrival>.511){
-      outputColor=vec4(sky.rgb, sky.a*(1.-smoothstep(.83,.99,arrival)));
+      outputColor=covered(sky.rgb,sky.a*(1.-smoothstep(.83,.99,arrival)));
       return;
     }
   }
   float s2=dot(slope,slope);
   float discriminant=1.-s2*(D*D-1.);
-  float aa=max(fwidth(discriminant),.00001);
+  float aa=max(.5*fwidth(discriminant),.00001);
   float r2=s2*D*D/(1.+s2);
-  float a=1.-smoothstep(-aa,aa,-discriminant);
+  float a=smoothstep(-aa,aa,discriminant);
   // The same ray illuminates the atmosphere, the ground and the clouds.
   vec3 L=sunlight;
   vec3 V=normalize(vec3(-slope,1.));
@@ -83,25 +87,27 @@ void main(){
     flare=vec3(1.,.78,.57)*bloom;
     flare+=vec3(1.,.80,.61)*clear*.12*exp(-abs(delta.y)*640.-theta*8.);
   }
-  if (discriminant < -aa) {
-    float altitude=(sqrt(r2)-1.)*R;
-    if(night<=0. && altitude>350.)discard;
+  // Evaluate the background through the entire antialiasing band. Switching
+  // directly from an opaque limb to a partly covered surface leaves a gap.
+  vec4 background=vec4(0.);
+  if (discriminant < aa) {
+    float altitude=max(0.,sqrt(r2)-1.)*R;
+    if(night<=0. && altitude>200.)discard;
     float light=max(0.,dot(normalize(slope),L.xy));
-    float glow=exp(-altitude/46.)*(.18+light*.65)+.2*exp(-altitude/110.)*pow(light,18.);
-    vec3 color=mix(haze,vec3(.9,.96,1.),light);
+    float glow=exp(-altitude/24.)*(.045+light*.15);
+    background=covered(mix(vec3(.27,.38,.50),vec3(.44,.59,.73),light),glow);
     if(night>0.){
       vec3 space=vec3(.009,.018,.042)+vec3(.0,.069,.16)*(1.-night);
       vec3 limb=vec3(.035,.29,.78)*exp(-altitude/33.)+vec3(.43,.73,.98)*exp(-altitude/9.);
       limb+=vec3(.096,.27,.54)*exp(-altitude/90.);
       limb=mix(limb,vec3(1.,.48,.095)*1.6*exp(-altitude/38.),aureole);
       space+=limb*(.55+light*.47)+flare+vec3(1.,.64,.32)*aureole*.1+sun*1.35;
-      // Blend radiance before conversion to straight alpha so the horizon
-      // holds its colour as the paper background becomes visible.
-      float alpha=mix(glow,1.,night);
-      color=mix(color*glow,clamp(space,0.,1.),night)/max(.00001,alpha);
+      background=mix(background,covered(space,1.),night);
     }
-    outputColor=vec4(color,mix(glow,1.,night));
-    return;
+    if(discriminant<=-aa){
+      outputColor=background;
+      return;
+    }
   }
   float t=(D*D-1.)/(D+sqrt(max(0.,discriminant)));
   vec3 n=normalize(vec3(t*slope,D-t));
@@ -163,10 +169,11 @@ void main(){
   }
   // Optical path through an exponential atmosphere increases toward grazing angles.
   float depth=1./sqrt(.0027+mu*mu);
-  float scatter=1.-exp(-.085*depth);
+  float dayRim=(1.-night)*(1.-smoothstep(.0,.23,mu));
+  float scatter=1.-exp(-mix(.085,.041,dayRim)*depth);
   vec3 air=theme==1?vec3(.48,.585,.725):haze;
   lit=mix(lit,air*(.10+.86*daylight),scatter*min(1.,h/80.));
-  lit+=vec3(.20,.34,.51)*daylight*exp(-mu*14.);
+  lit+=vec3(.20,.34,.51)*daylight*exp(-mu*14.)*(1.-.78*dayRim);
   lit+=vec3(.85,.47,.14)*exp(-abs(incidence)*18.)*scatter;
   vec3 color=sqrt(max(lit,vec3(.0)));
   if(theme==1)color=mix(color,vec3(dot(color,vec3(.3,.58,.12)))*vec3(1.016,1.,.973),.24);
@@ -177,5 +184,5 @@ void main(){
     color=mix(color,blueHour,night);
   }
   color=mix(color,sky.rgb,sky.a);
-  outputColor=vec4(color,a);
+  outputColor=mix(background,covered(color,1.),a);
 }
