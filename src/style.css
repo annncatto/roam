@@ -205,13 +205,17 @@ main,
   position: absolute;
   top: var(--top);
   left: var(--pad);
-  width: 118px;
+  gap: 0;
+  font: 600 42px/1 var(--narrow);
+  letter-spacing: -0.015em;
   transition: transform 0.16s;
 }
 .brand svg {
   display: block;
-  width: 100%;
+  position: relative;
+  width: 0.97em;
   height: auto;
+  margin: 0.284em -0.14em -0.284em -0.277em;
 }
 .round {
   width: 36px;
@@ -497,10 +501,10 @@ h2 {
     --start: 5.4vw;
   }
   .brand {
-    top: calc(50% - 45px);
+    top: calc(50% - 49px);
     translate: 0 -100%;
     left: var(--start);
-    width: min(20vw, 328px);
+    font-size: clamp(62px, 6.95vw, 115px);
   }
   #destination {
     top: calc(50% - 6px);
@@ -543,7 +547,7 @@ h2 {
     --top: max(18px, env(safe-area-inset-top));
   }
   .brand {
-    width: 102px;
+    font-size: 35px;
   }
   #destination {
     top: calc(var(--top) + 50px);
