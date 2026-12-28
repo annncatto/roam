@@ -3,7 +3,7 @@ import { dialog, modal, icon } from './ui'
 export function themePicker() {
   dialog(
     '地图样式',
-    ['自然', '墨色', '雾白']
+    ['自然', '航拍', '雾白']
       .map(
         (s, i) =>
           `<button class="choice" data-theme="${i}">${icon('Layers')}<span>${s}</span>${document.body.dataset.style == i ? icon('Check') : ''}</button>`,

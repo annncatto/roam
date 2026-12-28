@@ -4,7 +4,7 @@
 :root {
   --ink: #212525;
   --paper: #fdfdfb;
-  --orange: #f44827;
+  --focus: #ff0025;
   --yellow: #ffca33;
   --blue: #244cdc;
   --muted: #737d82;
@@ -24,7 +24,7 @@
     'Noto Sans CJK SC',
     sans-serif;
   color: var(--ink);
-  background: #181c1d;
+  background: #efeee9;
   overflow: hidden;
   font-synthesis: none;
 }
@@ -111,7 +111,6 @@ input[type='search']::-webkit-search-cancel-button {
 }
 main,
 #scene,
-#sky,
 #globe canvas,
 #pins,
 #map {
@@ -124,17 +123,12 @@ main,
   isolation: isolate;
 }
 #scene,
-#sky,
 #pins {
   pointer-events: none;
 }
 #globe {
   color: #202529;
-  background: #edece6;
-}
-[data-style='1'] #globe {
-  color: #ebeae1;
-  background: #181c1d;
+  background: #efeee9;
 }
 #globe canvas {
   touch-action: none;
@@ -172,7 +166,7 @@ main,
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #f54c2b;
+  background: #202328;
   box-shadow: 0 0 0 1.6px #fffdf1;
 }
 .pin:hover,
@@ -180,16 +174,19 @@ main,
   z-index: 3;
 }
 .pin:is(:hover, :focus-visible) span {
-  color: #121311;
-  background: #ff6844;
+  color: white;
+  background: #ff0025;
   transform: translateY(-4px);
+}
+.pin:is(:hover, :focus-visible) b {
+  background: var(--focus);
 }
 .pin:is(:hover, :focus-visible) b:after {
   content: '';
   position: absolute;
   inset: -7px;
   border-radius: 100%;
-  border: 1px solid #ff522b;
+  border: 1px solid #ff0025;
   animation: pulse 2.4s infinite;
 }
 @keyframes pulse {
@@ -215,7 +212,7 @@ main,
   width: 10px;
   height: 26px;
   transform: skew(-19deg);
-  background: var(--orange);
+  background: var(--focus);
 }
 .round {
   width: 36px;
@@ -260,7 +257,7 @@ main,
   gap: 15px;
 }
 #destination form:focus-within {
-  border-color: var(--orange);
+  border-color: var(--focus);
 }
 #destination input {
   flex: 1;
@@ -274,7 +271,7 @@ main,
   opacity: 0.68;
 }
 kbd {
-  font: 13px var(--mono);
+  font: 13px monospace;
   width: 22px;
   text-align: center;
   opacity: 0.65;
@@ -334,7 +331,7 @@ small {
 #random svg {
   width: 18px;
   transition: rotate 0.42s;
-  color: var(--orange);
+  color: var(--focus);
 }
 #random.rolling svg {
   rotate: 180deg;
@@ -385,7 +382,7 @@ small {
 }
 #globe > button:hover,
 #globe .tools button:hover {
-  color: var(--orange);
+  color: var(--focus);
 }
 .round:hover {
   background: #e9eae8;
@@ -454,16 +451,84 @@ h2 {
 #toast button {
   color: var(--yellow);
 }
-.depart #globe {
+
+#planet,
+#controls {
+  width: 100%;
+  height: 100%;
+}
+#globe #planet {
   pointer-events: none;
 }
-.depart #scene {
-  animation: dive 0.53s ease-in both;
+.depart #globe {
+  z-index: 10;
+  pointer-events: none;
 }
-@keyframes dive {
-  to {
-    opacity: 0;
-    scale: 1.22;
+.depart #globe > button,
+.depart #globe > .tools,
+.depart #destination {
+  opacity: 0;
+  pointer-events: none;
+}
+.depart #globe *,
+.depart #planner {
+  pointer-events: none !important;
+}
+.depart #planner > *:not(#map) {
+  visibility: hidden;
+}
+.depart #planner .leaflet-marker-pane,
+.depart #planner .leaflet-overlay-pane {
+  opacity: 0;
+}
+body:not(.depart) #planner:not([hidden]) #card {
+  animation: pop 0.35s ease-out;
+}
+#globe:has(.zoomed) :is(.brand, #destination, #random, .trips, .tools, .about, .style-picker) {
+  background: #efeee9ed;
+  box-shadow: 0 0 0 6px #efeee9ed;
+}
+@media (min-width: 900px) and (min-aspect-ratio: 6/5) {
+  #globe {
+    --start: 5.4vw;
+  }
+  .brand {
+    top: calc(50% - 45px);
+    translate: 0 -100%;
+    left: var(--start);
+    font-size: clamp(62px, 6.95vw, 115px);
+    letter-spacing: -0.038em;
+    gap: 0.14em;
+  }
+  .brand:before {
+    height: 0.69em;
+    width: 0.21em;
+  }
+  #destination {
+    top: calc(50% - 6px);
+    left: var(--start);
+    translate: 0;
+    width: min(22vw, 352px);
+  }
+  #random {
+    top: calc(50% + 58px);
+    bottom: auto;
+    left: var(--start);
+    translate: 0;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+  .style-picker {
+    left: calc(var(--start) - 10px);
+  }
+  .about {
+    left: calc(var(--start) + 32px);
+  }
+  .results {
+    max-height: calc(50dvh - 66px);
+  }
+  #destination:has(.results:not([hidden])) + .trips + #random {
+    visibility: hidden;
   }
 }
 .backups {

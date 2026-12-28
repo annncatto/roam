@@ -5,12 +5,12 @@
   pointer-events: none;
   z-index: 1;
   background: url(/grain.svg);
-  opacity: 0.21;
-  mix-blend-mode: overlay;
+  opacity: 0.155;
+  mix-blend-mode: multiply;
 }
-[data-style='1'] #map .leaflet-tile-pane {
-  filter: saturate(0.65) contrast(1.03);
+[data-style='0'] #map .leaflet-tile-pane {
+  filter: saturate(1.42) contrast(1.045);
 }
 [data-style='2'] #map .leaflet-tile-pane {
-  filter: grayscale(0.77);
+  filter: grayscale(0.72);
 }

@@ -1,4 +1,6 @@
-// Cache the inverse orthographic projection. Auto-rotation then only changes
+import { aperture, orbitDistance, radians } from './camera'
+
+// Cache the inverse perspective projection. Auto-rotation then only changes
 // the horizontal offset into the equirectangular Natural Earth raster.
 export function terrain(redraw) {
   const source = new Image(),
@@ -12,10 +14,10 @@ export function terrain(redraw) {
       pixels = new Uint32Array(raw.buffer)
       return
     }
-    const night = style === '1'
+    const aerial = style === '1'
     const out = new Uint8ClampedArray(raw.length)
-    const seaTint = night ? [47, 74, 82] : [160, 181, 181]
-    const landTint = night ? [189, 184, 161] : [230, 227, 214]
+    const seaTint = aerial ? [82, 108, 138] : [168, 184, 202]
+    const landTint = aerial ? [204, 205, 205] : [232, 233, 234]
     for (let i = 0; i < raw.length; i += 4) {
       const r = raw[i],
         g = raw[i + 1],
@@ -43,7 +45,7 @@ export function terrain(redraw) {
     frame = ctx.createImageData(n, n)
     buffer = new Uint32Array(frame.data.buffer)
     offsets = new Int32Array(n * n).fill(-1)
-    const tilt = (latitude * Math.PI) / 180,
+    const tilt = latitude * radians,
       c = Math.cos(tilt),
       s = Math.sin(tilt)
     const k = source.width / (2 * Math.PI)
@@ -53,10 +55,13 @@ export function terrain(redraw) {
         const x = (2 * col + 1) / n - 1,
           d = 1 - x * x - y * y
         if (d < 0) continue
-        const z = Math.sqrt(d),
-          lng = Math.atan2(x, c * z - s * y),
-          lat = Math.asin(c * y + s * z)
-        const v = Math.min(source.height - 1, Math.floor(source.height / 2 - lat * k))
+        // Same near hit as perspective(orbitDistance).invert, kept in Cartesian
+        // coordinates to undo the view tilt before converting to longitude/latitude.
+        const t = aperture / (orbitDistance + Math.sqrt(d)),
+          z = orbitDistance - aperture * t,
+          lng = Math.atan2(t * x, c * z - s * t * y),
+          lat = Math.asin(Math.max(-1, Math.min(1, c * t * y + s * z)))
+        const v = Math.min(source.height - 1, Math.max(0, Math.floor(source.height / 2 - lat * k)))
         offsets[row * n + col] =
           v * source.width + (Math.floor(source.width / 2 + lng * k) & (source.width - 1))
       }
@@ -64,7 +69,7 @@ export function terrain(redraw) {
   }
   return (target, x, y, r, lon, lat, fast) => {
     if (!raw) return false
-    if (palette !== document.body.dataset.style) grade(document.body.dataset.style)
+    if (!pixels || palette !== document.body.dataset.style) grade(document.body.dataset.style)
     const n = Math.min(fast ? 400 : 1140, Math.round(r * 2.4))
     if (key !== n + ':' + lat) {
       key = n + ':' + lat

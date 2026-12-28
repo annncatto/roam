@@ -3,17 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#191d1e" />
+    <meta name="theme-color" content="#efeee9" />
     <title>Roam · 旅行地图</title>
     <link rel="icon" href="./roam.svg" />
   </head>
   <body>
     <main id="globe">
       <div id="scene">
-        <div id="sky" aria-hidden="true"></div>
-        <canvas aria-label="世界地图" tabindex="0"></canvas>
+        <canvas id="planet" aria-hidden="true"></canvas>
+        <canvas id="controls" aria-label="世界地图" tabindex="0"></canvas>
         <div id="pins"></div>
-        <div id="bearing"></div>
       </div>
       <button class="brand" aria-label="Roam 首页">ROAM</button>
       <div id="destination" class="pop">

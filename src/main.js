@@ -3,27 +3,34 @@ import './style.css'
 import { initGlobe } from './globe'
 import { loadCities, searchCities } from './cities'
 import { $, icon, esc, dialog, modal, toast, btn } from './ui'
-import { library } from './library'
 for (const el of document.querySelectorAll('[data-icon]')) el.outerHTML = icon(el.dataset.icon)
 $('.about').insertAdjacentHTML('afterend', btn('theme', 'Layers', '地图样式', 'capsule style-picker'))
 $('.style-picker').onclick = themePicker
-const globe = initGlobe(selectCity, list)
+const globe = initGlobe(selectCity, list, expandAtlas)
 const box = $('#destination'),
   input = $('input', box),
   results = $('.results'),
   clear = $('button', box)
-let cities = [],
+let cities = __FEATURED_CITIES__,
   shown = [],
   selected = 0,
   request,
   timer,
   planning = false
-loadCities()
-  .then((list) => {
-    cities = list
-    globe.setCities(cities)
-  })
-  .catch(() => toast('城市加载失败，请刷新重试'))
+globe.setCities(cities)
+let allCities
+function expandAtlas() {
+  allCities ??= loadCities()
+    .then((rows) => {
+      cities = rows
+      globe.setCities(rows)
+    })
+    .catch(() => {
+      allCities = null
+      toast('城市加载失败，请刷新重试')
+    })
+  return allCities
+}
 function list(rows) {
   shown = rows.slice(0, 5)
   selected = 0
@@ -105,12 +112,13 @@ document.addEventListener('keydown', (e) => {
     input.focus()
   }
 })
-$('#random').onclick = (e) => {
-  if (!cities.length) return
-  const city = cities[Math.floor(Math.random() * Math.min(45, cities.length))]
+$('#random').onclick = async (e) => {
   const button = e.currentTarget
   button.classList.add('rolling')
   setTimeout(() => button.classList.remove('rolling'), 850)
+  await expandAtlas()
+  if (planning || !cities.length) return
+  const city = cities[Math.floor(Math.random() * cities.length)]
   globe.travel(city.lon, city.lat, 1.45, () => selectCity(city))
 }
 let clean
@@ -119,21 +127,20 @@ async function selectCity(city, trip) {
   planning = true
   reset()
   modal.close()
+  const moving = !trip && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (moving) document.body.classList.add('depart')
+  // Stop the globe independently of the planner download, even on a slow network.
+  const flight = (moving ? globe.land(city) : Promise.resolve()).then(globe.pause)
   try {
-    const loading = import('./planner')
-    if (!trip && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.body.classList.add('depart')
-      globe.travel(city.lon, city.lat, 2.5)
-      await new Promise((done) => setTimeout(done, 510))
-    }
-    const { openPlanner } = await loading
-    document.body.classList.remove('depart')
-    globe.pause()
-    $('#globe').hidden = true
+    const { openPlanner } = await import('./planner')
     $('#planner').hidden = false
     clean = openPlanner(city, trip, goHome, showTrips)
+    await flight
+    $('#globe').hidden = true
+    document.body.classList.remove('depart')
   } catch (err) {
     console.error(err)
+    await flight
     goHome()
     toast('地图加载失败，请重试')
   }
@@ -148,10 +155,16 @@ function goHome() {
   globe.resume()
   globe.travel()
 }
-function showTrips() {
+async function showTrips() {
+  const { library } = await import('./library')
+
   library(
     (trip) => {
-      if (planning) goHome()
+      if (planning) {
+        clean?.()
+        clean = null
+        planning = false
+      }
       selectCity(trip.city, trip)
     },
     () => {
@@ -163,5 +176,5 @@ $('.trips').onclick = showTrips
 $('.about').onclick = () =>
   dialog(
     'Roam',
-    `<p>旅行和打卡记录保存在当前浏览器。</p><br><small>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
+    `<p>旅行和打卡记录保存在当前浏览器。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a> · GIBS<br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
   )
