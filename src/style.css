@@ -204,11 +204,13 @@ main,
   top: var(--top);
   left: var(--pad);
   font: 600 38px/1 var(--narrow);
+  transition: transform 0.16s;
   letter-spacing: -0.025em;
-  gap: 8px;
+  gap: 0;
 }
 .brand img {
-  height: 1em;
+  height: 0.8em;
+  margin: 0.29em -0.01em -0.29em -0.26em;
   width: auto;
   display: block;
 }
@@ -498,7 +500,6 @@ h2 {
     left: var(--start);
     font-size: clamp(62px, 6.95vw, 115px);
     letter-spacing: -0.038em;
-    gap: 0.14em;
   }
   #destination {
     top: calc(50% - 6px);
@@ -596,22 +597,40 @@ h2 {
   width: 24px;
   height: 24px;
 }
-#globe:has(.opening) > :is(button, #destination),
-#globe:has(.opening) .tools > :not(.sunrise) {
-  opacity: var(--hud, 0);
-  pointer-events: none;
+#globe.dusk {
+  color: #f9f8f5;
 }
-#globe:has(.opening) #pins button {
-  pointer-events: none;
+#globe.dusk #destination form {
+  border-color: #f9f8f590;
 }
-#globe:has(.opening) .sunrise {
-  color: white;
-  background: #13192394;
-  border-radius: 50%;
+#globe.shadow .tools {
+  color: #fff;
+  filter: drop-shadow(0 1px 2px #101824a0);
 }
-#globe:has(.opening) .tools {
+@media (min-width: 900px) and (min-aspect-ratio: 6/5) {
+  #globe.shadow .trips {
+    color: #fff;
+    text-shadow: 0 1px 4px #101824;
+  }
+  #globe.shadow .trips svg {
+    filter: drop-shadow(0 1px 2px #101824);
+  }
+}
+@media (max-width: 899px), (max-aspect-ratio: 6/5) {
+  #globe.shadow :is(.about, .style-picker, #random) {
+    color: #fff;
+    text-shadow: 0 1px 4px #101824;
+    filter: drop-shadow(0 1px 2px #10182470);
+  }
+}
+#globe.dusk .round:hover {
   background: none;
-  box-shadow: none;
+}
+#globe.dusk:has(.zoomed) :is(.brand, #destination, #random, .trips, .tools, .about, .style-picker) {
+  color: #202529;
+}
+#globe .brand:hover {
+  color: inherit;
 }
 #map .place-labels {
   transition: opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -621,4 +640,17 @@ h2 {
 }
 .pair #map:not(.gliding) .place-labels {
   opacity: 0.56;
+}
+@media (max-width: 700px) {
+  #planner:has([data-act='drive']:not([hidden])) .city-name {
+    max-width: calc(100vw - 2 * var(--pad) - 214px);
+  }
+}
+@media (max-width: 360px) {
+  #planner:has([data-act='drive']:not([hidden])) .top-right button {
+    width: 35px;
+  }
+  #planner:has([data-act='drive']:not([hidden])) .city-name {
+    max-width: calc(100vw - 2 * var(--pad) - 194px);
+  }
 }

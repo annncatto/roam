@@ -197,7 +197,7 @@ export function createRenderer(canvas, redraw) {
       gl.useProgram(null)
       gl.deleteProgram(p)
     },
-    draw({ width, height, cx, cy, lon, lat, focal, distance, opening, arrival, moving }) {
+    draw({ width, height, cx, cy, lon, lat, focal, distance, sun, night, arrival, moving }) {
       if (!ready) return false
       // Keep fill rate bounded during camera motion on high-DPI displays.
       const ratio = scale(performance.now(), moving, width, height)
@@ -216,7 +216,8 @@ export function createRenderer(canvas, redraw) {
       single('focal', focal * ratio)
       single('distanceToCenter', distance)
       single('clockTime', now * 0.001)
-      single('opening', opening)
+      gl.uniform3fv(params.sunlight, sun)
+      single('night', night)
       single('arrival', arrival)
       single(
         'cloudAlpha',
@@ -225,7 +226,7 @@ export function createRenderer(canvas, redraw) {
 
       // Avoid shading open space outside the atmosphere.
       const halo = 1 + 350 / 6371
-      if (opening >= 0.77 && distance > halo) {
+      if (night === 0 && distance > halo) {
         const edge = (ratio * focal * halo) / Math.sqrt(distance * distance - halo * halo) + 2
         gl.enable(gl.SCISSOR_TEST)
         gl.scissor(

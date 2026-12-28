@@ -26,8 +26,8 @@ await page.addInitScript(() => {
         this.canvas.height,
         document.body.classList.contains('depart')
           ? 'landing'
-          : document.querySelector('#scene').classList.contains('opening')
-            ? 'intro'
+          : document.querySelector('.sunrise').getAttribute('aria-pressed') === 'true'
+            ? 'close'
             : 'idle',
       ])
     return draw.apply(this, args)
@@ -51,7 +51,12 @@ console.log(
   resources,
 )
 if (process.env.SLOW_TEXTURES) await page.unrouteAll({ behavior: 'wait' })
-await page.fill('input', '青岛')
+await page.click('.sunrise')
+await page.waitForSelector('#globe.dusk')
+await page.waitForTimeout(1700)
+assert.ok(await page.isVisible('#destination input'))
+assert.ok(await page.isVisible('.brand'))
+await page.fill('#destination input', '青岛')
 await page.keyboard.press('Enter')
 await page.waitForSelector('#globe[hidden]', { state: 'attached' })
 console.log(
@@ -62,7 +67,7 @@ console.log(
   }),
 )
 const frames = await page.evaluate(() => window.draws)
-for (const label of ['intro', 'idle', 'landing']) {
+for (const label of ['close', 'idle', 'landing']) {
   const data = frames.filter((d) => d[3] === label)
   const t = data
     .slice(1)
@@ -93,8 +98,8 @@ for (const label of ['intro', 'idle', 'landing']) {
   )
 }
 assert.ok(
-  frames.some((d) => d[3] === 'intro'),
-  'The intro did not render with WebGL',
+  frames.some((d) => d[3] === 'close'),
+  'The close orbit did not render with WebGL',
 )
 assert.ok(
   frames.some((d) => d[3] === 'landing'),

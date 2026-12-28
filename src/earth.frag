@@ -2,8 +2,9 @@
 precision highp float;
 uniform sampler2D surfaceMap, cloudMap, noiseMap;
 uniform vec2 anchor, viewAngles;
-uniform float focal, distanceToCenter, clockTime, opening, arrival, cloudAlpha;
+uniform float focal, distanceToCenter, clockTime, night, arrival, cloudAlpha;
 uniform int theme;
+uniform vec3 sunlight;
 out vec4 outputColor;
 const float PI=3.14159265358979;
 const float R=6371.0;
@@ -62,29 +63,22 @@ void main(){
   float aa=max(fwidth(discriminant),.00001);
   float r2=s2*D*D/(1.+s2);
   float a=1.-smoothstep(-aa,aa,-discriminant);
-  // Angular radius of the Earth seen from the camera. First light is
-  // tangent to the sphere, with the solar disc just crossing the horizon.
-  float pull=smoothstep(.26,.77,opening);
-  float elevation=mix(-.012,.008,smoothstep(.0,.235,opening));
-  float beta=mix(asin(1./D)+elevation,PI-.82,pull);
-  float heading=mix(.166,-.997,smoothstep(.17,.84,opening));
-  vec2 azimuth=vec2(sin(heading),cos(heading));
-  vec3 L=vec3(azimuth*sin(beta),-cos(beta));
+  // The same ray illuminates the atmosphere, the ground and the clouds.
+  vec3 L=sunlight;
   vec3 V=normalize(vec3(-slope,1.));
-  float night=1.-smoothstep(.39,.77,opening);
   float bloom=0.;
   float sun=0.;
   float aureole=0.;
   vec3 flare=vec3(0.);
-  if(opening<.77){
+  if(night>0. && L.z<-.1){
     // Correct for the off-axis view, keeping the 0.53° solar disc circular.
-    vec2 delta=(slope-azimuth*tan(min(beta,1.535)))*cos(min(beta,1.535));
+    vec2 delta=-L.z*slope-L.xy;
     float theta=length(delta);
     float separation=length(V+L);
     float sigma=max(fwidth(theta),.0004);
-    sun=1.-smoothstep(.00465-sigma,.00465+sigma,theta);
-    float clear=smoothstep(-.0047,.0047,beta-asin(1./D));
-    aureole=exp(-separation*8.);
+    sun=(1.-smoothstep(.00465-sigma,.00465+sigma,theta))*smoothstep(.75,.94,night);
+    float clear=smoothstep(-.00465,.00465,(length(L.xy)*sqrt(D*D-1.)+L.z)/D)*smoothstep(.75,.94,night);
+    aureole=exp(-separation*8.)*(.37+.63*clear);
     bloom=clear*(1.25*exp(-theta*104.)+.28*exp(-theta*22.));
     flare=vec3(1.,.78,.57)*bloom;
     flare+=vec3(1.,.80,.61)*clear*.12*exp(-abs(delta.y)*640.-theta*8.);
@@ -96,12 +90,15 @@ void main(){
     float glow=exp(-altitude/46.)*(.18+light*.65)+.2*exp(-altitude/110.)*pow(light,18.);
     vec3 color=mix(haze,vec3(.9,.96,1.),light);
     if(night>0.){
-      vec3 space=vec3(.009,.018,.042);
+      vec3 space=vec3(.009,.018,.042)+vec3(.0,.069,.16)*(1.-night);
       vec3 limb=vec3(.035,.29,.78)*exp(-altitude/33.)+vec3(.43,.73,.98)*exp(-altitude/9.);
       limb+=vec3(.096,.27,.54)*exp(-altitude/90.);
       limb=mix(limb,vec3(1.,.48,.095)*1.6*exp(-altitude/38.),aureole);
       space+=limb*(.55+light*.47)+flare+vec3(1.,.64,.32)*aureole*.1+sun*1.35;
-      color=mix(color,clamp(space,0.,1.),night);
+      // Blend radiance before conversion to straight alpha so the horizon
+      // holds its colour as the paper background becomes visible.
+      float alpha=mix(glow,1.,night);
+      color=mix(color*glow,clamp(space,0.,1.),night)/max(.00001,alpha);
     }
     outputColor=vec4(color,mix(glow,1.,night));
     return;
@@ -121,7 +118,7 @@ void main(){
   if(theme==1){
     land=mix(land,vec3(.91,.865,.735)*(.58+y*.84),.54);
     land+=vec3(.035,.025,.02);
-    ocean+=vec3(.035,.075,.09);
+    ocean=mix(vec3(.217,.251,.281),vec3(.467,.508,.54),smoothstep(.025,.29,y));
   }
   if(theme==2){
     land=mix(land,vec3(.95,.94,.89)*(.82+.36*y),.86);
@@ -167,12 +164,14 @@ void main(){
   // Optical path through an exponential atmosphere increases toward grazing angles.
   float depth=1./sqrt(.0027+mu*mu);
   float scatter=1.-exp(-.085*depth);
-  lit=mix(lit,haze*(.10+.86*daylight),scatter*min(1.,h/80.));
+  vec3 air=theme==1?vec3(.48,.585,.725):haze;
+  lit=mix(lit,air*(.10+.86*daylight),scatter*min(1.,h/80.));
   lit+=vec3(.20,.34,.51)*daylight*exp(-mu*14.);
   lit+=vec3(.85,.47,.14)*exp(-abs(incidence)*18.)*scatter;
   vec3 color=sqrt(max(lit,vec3(.0)));
+  if(theme==1)color=mix(color,vec3(dot(color,vec3(.3,.58,.12)))*vec3(1.016,1.,.973),.24);
   if(night>0.){
-    vec3 blueHour=max(vec3(.012,.023,.042),color*vec3(.66,.86,1.15)-vec3(.056));
+    vec3 blueHour=max(vec3(.012,.023,.042),color*vec3(.69,.84,1.05)-vec3(.056));
     blueHour+=vec3(.87,.31,.051)*aureole*exp(-mu*14.);
     blueHour+=flare+vec3(.93,.64,.28)*aureole*.18;
     color=mix(color,blueHour,night);

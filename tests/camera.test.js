@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { geoDistance, geoProjection } from 'd3-geo'
 import { approach } from '../src/approach.js'
-import { orbitPose, dawn, openingTime } from '../src/orbit.js'
+import { orbitPose, drift } from '../src/orbit.js'
 import {
   anchoredRotation,
   aperture,
@@ -156,30 +156,58 @@ test('Camera easing is monotone and holds still beyond both endpoints', () => {
   for (let i = 1; i <= 100; i++) assert.ok(ease(i / 100) > ease((i - 1) / 100))
 })
 
-test('The horizon pulls back to the same lens used to pick cities', () => {
-  assert.ok(openingTime < 5000)
+test('A continuous orbit moves between the global lens and the horizon on both screen sizes', () => {
   for (const [w, h, cx, cy, r] of [
     [1360, 816, 864, 408, 372],
     [390, 844, 195, 440, 180],
   ]) {
-    let previous = Infinity
-    for (let step = 0; step <= 100; step++) {
-      const { focal, distance } = orbitPose(step / 100, w, h, cx, cy, r)
-      const radius = focal / Math.sqrt(distance ** 2 - 1)
-      assert.ok(radius <= previous + 1e-7)
-      previous = radius
+    const wide = orbitPose(0, w, h, cx, cy, r)
+    near(wide.x, cx)
+    near(wide.y, cy)
+    near(wide.distance, orbitDistance)
+    near(wide.focal, r * aperture)
+    let prev,
+      prevTide,
+      passes = 0
+    for (let i = 0; i < 3600; i++) {
+      const t = i / 30
+      const s = drift(t).proximity
+      const pose = orbitPose(s, w, h, cx, cy, r, 1, t)
+      const { x, y, distance, radius, focal, sun } = pose
+      near(Math.hypot(...sun), 1)
+      near(focal / Math.sqrt(distance ** 2 - 1), radius, 1e-7)
+      if (s > 0.75) {
+        const gap = Math.hypot(sun[0], sun[1]) / -sun[2] - radius / focal
+        assert.ok(Math.abs(gap) < 0.02)
+        assert.ok(y - radius > 0 && y - radius < h * 0.5)
+      }
+      if (prev) {
+        if (prevTide < 0.9 && s >= 0.9) passes++
+        assert.ok(Math.hypot(x - prev.x, y - prev.y) < 12)
+        assert.ok(Math.hypot(...sun.map((v, j) => v - prev.sun[j])) < 0.035)
+      }
+      prev = pose
+      prevTide = s
     }
-    const sunrise = orbitPose(dawn, w, h, cx, cy, r)
-    const top = sunrise.y - sunrise.focal / Math.sqrt(sunrise.distance ** 2 - 1)
-    assert.ok(top > 0 && top < h / 2)
-    const end = orbitPose(1, w, h, cx, cy, r)
-    near(end.x, cx)
-    near(end.y, cy)
-    near(end.distance, orbitDistance)
-    near(end.focal, r * aperture)
-    near(end.yaw, 0)
-    near(end.pitch, 0)
+    assert.ok(passes >= 3)
   }
+})
+test('Landing from a close pass begins at the rendered projection centre and altitude', () => {
+  const r = 372
+  const pose = orbitPose(1, 1360, 816, 864, 408, r)
+  const flight = approach(
+    { lon: 139, lat: 35, zoom: 13 },
+    [90, 30],
+    r,
+    pose.focal / (aperture * r),
+    false,
+    pose,
+  )
+  const frame = flight.sample(flight.start, 1360, 816, 864, 408)
+  near(frame.distance, pose.distance)
+  near(frame.dx + 864, pose.x)
+  near(frame.dy + 408, pose.y)
+  near(frame.zoom * r * aperture, pose.focal)
 })
 
 test('Descent follows the short arc across the date line and meets the map at its padded centre', () => {

@@ -3,12 +3,12 @@ import { descent, earthRadius, ease, aperture } from './camera.js'
 
 // Everything shares a single clock. The map underneath the cloud layer
 // moves around the same centre as the destination on the sphere.
-export function approach(city, from, radius, initialZoom, repeat = false) {
+export function approach(city, from, radius, initialZoom, repeat = false, origin = {}) {
   const target = [city.lon, city.lat]
   const arc = geoInterpolate(from, target)
   const span = geoDistance(from, target)
   const flyTime = 0.26 + 0.17 * Math.min(span / 1.65, 1)
-  const height = descent(city, radius, initialZoom)
+  const height = descent(city, radius, initialZoom, origin.distance)
   const start = performance.now()
   const duration = repeat ? 1210 : 1980 + Math.min(1, span / 1.6) * 230
 
@@ -24,8 +24,8 @@ export function approach(city, from, radius, initialZoom, repeat = false) {
     const mx = w / 2 + (mobile ? 0 : 183),
       my = h / 2 - (mobile ? Math.min(h * 0.2, 190) : 0)
     const settle = ease(t / 0.6)
-    const dx = (mx - cx) * settle,
-      dy = (my - cy) * settle
+    const dx = (mx - cx) * settle + ((origin.x ?? cx) - cx) * (1 - settle),
+      dy = (my - cy) * settle + ((origin.y ?? cy) - cy) * (1 - settle)
     const scale = 1 + 0.064 * (1 - ease((t - 0.61) / 0.39))
     return { t, point: centre, distance, zoom: focalZoom, dx, dy, mx, my, scale }
   }

@@ -24,21 +24,21 @@ export function ease(t) {
   const x = clamp01(t)
   return x * x * x * (10 + x * (-15 + 6 * x))
 }
-export function descent(city, radius, zoom = 1) {
+export function descent(city, radius, zoom = 1, startDistance = orbitDistance) {
   const pixelsPerKm =
     (256 * 2 ** (city.zoom || 12)) / (2 * Math.PI * earthRadius * Math.cos(city.lat * radians))
   // Match the local tangent plane to the Mercator map's scale at the final latitude.
   const finalAltitude = (aperture * radius) / pixelsPerKm
   return (t) =>
     Math.exp(
-      Math.log((earthRadius * (orbitDistance - 1)) / zoom) * (1 - t) + Math.log(finalAltitude) * t,
+      Math.log((earthRadius * (startDistance - 1)) / zoom) * (1 - t) + Math.log(finalAltitude) * t,
     )
 }
 
 // Solve the camera latitude first so the point under the cursor keeps the
 // same world latitude. Then align its longitude, including at high latitudes.
-export function anchoredRotation([lng, lat], x, y, previousLatitude) {
-  const [lambda, phi] = perspective(orbitDistance).invert(x, y)
+export function anchoredRotation([lng, lat], x, y, previousLatitude, distance = orbitDistance) {
+  const [lambda, phi] = perspective(distance).invert(x, y)
   const px = Math.cos(phi) * Math.sin(lambda),
     py = Math.sin(phi),
     pz = Math.cos(phi) * Math.cos(lambda)
