@@ -1,0 +1,307 @@
+{
+  "roam": 1,
+  "number": 1,
+  "author": "annncatto",
+  "trips": [
+    {
+      "id": "yaoye-1",
+      "city": {
+        "name": "青岛",
+        "lat": 36.0663,
+        "lon": 120.355,
+        "zoom": 12,
+        "en": "Qingdao",
+        "country": "中国",
+        "code": "CN"
+      },
+      "start": "2027-01-01",
+      "end": "2027-01-04",
+      "day": 0,
+      "arrival": {
+        "id": "station",
+        "name": "青岛站",
+        "lat": 36.06417,
+        "lon": 120.3075,
+        "kind": "station",
+        "detail": "铁路车站"
+      },
+      "departure": {
+        "id": "station",
+        "name": "青岛站",
+        "lat": 36.06417,
+        "lon": 120.3075,
+        "kind": "station",
+        "detail": "铁路车站"
+      },
+      "hotels": [
+        {
+          "id": "crowne",
+          "name": "青岛东方影都皇冠假日酒店",
+          "lat": 35.899838,
+          "lon": 120.11083,
+          "kind": "hotel",
+          "detail": "西海岸新区星海湾路818号"
+        },
+        {
+          "id": "manxin",
+          "name": "青岛栈桥火车站中山路漫心酒店",
+          "lat": 36.07163,
+          "lon": 120.315953,
+          "kind": "hotel",
+          "detail": "市北区胶州路158号"
+        },
+        {
+          "id": "manxin",
+          "name": "青岛栈桥火车站中山路漫心酒店",
+          "lat": 36.07163,
+          "lon": 120.315953,
+          "kind": "hotel",
+          "detail": "市北区胶州路158号"
+        }
+      ],
+      "days": [
+        [
+          {
+            "name": "青岛站",
+            "lat": 36.06417,
+            "lon": 120.3075,
+            "id": "station",
+            "kind": "station",
+            "detail": "铁路车站",
+            "anchor": "start"
+          },
+          {
+            "name": "青岛啤酒博物馆",
+            "lat": 36.078972,
+            "lon": 120.342564,
+            "id": "beer",
+            "kind": "spot",
+            "detail": "博物馆"
+          },
+          {
+            "name": "登州路啤酒街",
+            "lat": 36.078752,
+            "lon": 120.342626,
+            "id": "beer_street",
+            "kind": "spot",
+            "detail": "市北区登州路，青岛啤酒博物馆外公共街道",
+            "from": "beer",
+            "mode": "walk",
+            "road": false
+          },
+          {
+            "name": "胶州湾大桥",
+            "lat": 36.13774,
+            "lon": 120.190129,
+            "id": "bridge",
+            "kind": "spot",
+            "detail": "交通地标",
+            "from": "beer_street",
+            "mode": "car",
+            "road": true
+          },
+          {
+            "name": "潮汐观海（汐潮观海）",
+            "lat": 35.982613,
+            "lon": 120.304609,
+            "id": "tidal",
+            "kind": "spot",
+            "detail": "黄岛区东环岛路、九龙山路滨海沿线",
+            "from": "bridge",
+            "mode": "car",
+            "road": false
+          },
+          {
+            "name": "青岛东方影都皇冠假日酒店",
+            "lat": 35.899838,
+            "lon": 120.11083,
+            "id": "crowne",
+            "kind": "hotel",
+            "detail": "西海岸新区星海湾路818号",
+            "anchor": "end"
+          }
+        ],
+        [
+          {
+            "name": "青岛东方影都皇冠假日酒店",
+            "lat": 35.899838,
+            "lon": 120.11083,
+            "id": "crowne",
+            "kind": "hotel",
+            "detail": "西海岸新区星海湾路818号",
+            "anchor": "start"
+          },
+          {
+            "name": "青岛电影博物馆",
+            "lat": 35.906005,
+            "lon": 120.090002,
+            "id": "film_museum",
+            "kind": "spot",
+            "detail": "黄岛区星海滩路101号"
+          },
+          {
+            "name": "小鱼山",
+            "lat": 36.058667,
+            "lon": 120.331275,
+            "id": "yushan",
+            "kind": "spot",
+            "detail": "海岸公园"
+          },
+          {
+            "name": "青岛水族馆·海洋生物馆",
+            "lat": 36.056602,
+            "lon": 120.330983,
+            "id": "aquarium_bio",
+            "kind": "spot",
+            "detail": "莱阳路2号游览区"
+          },
+          {
+            "name": "海军博物馆",
+            "lat": 36.05481,
+            "lon": 120.323929,
+            "id": "navy",
+            "kind": "spot",
+            "detail": "莱阳路8号"
+          },
+          {
+            "name": "小青岛",
+            "lat": 36.052805,
+            "lon": 120.318738,
+            "id": "smallqing",
+            "kind": "spot",
+            "detail": "海岸公园"
+          },
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "end"
+          },
+          {
+            "name": "青岛曲艺社",
+            "lat": 36.067236,
+            "lon": 120.314353,
+            "id": "quyi",
+            "kind": "spot",
+            "detail": "市南区中山路67号悦喜客来购物广场4楼"
+          }
+        ],
+        [
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "start"
+          },
+          {
+            "name": "青岛文化市场",
+            "lat": 36.080691,
+            "lon": 120.338349,
+            "id": "market",
+            "kind": "spot",
+            "detail": "辽宁路80号（原天幕城）"
+          },
+          {
+            "name": "迎宾馆／德国总督楼",
+            "lat": 36.064751,
+            "lon": 120.327933,
+            "id": "governor",
+            "kind": "spot",
+            "detail": "龙山路26号"
+          },
+          {
+            "name": "信号山",
+            "lat": 36.066746,
+            "lon": 120.326358,
+            "id": "signal",
+            "kind": "spot",
+            "detail": "海岸公园"
+          },
+          {
+            "name": "德国监狱旧址博物馆",
+            "lat": 36.061278,
+            "lon": 120.323667,
+            "id": "prison",
+            "kind": "spot",
+            "detail": "常州路23号"
+          },
+          {
+            "name": "总督府（沂水路11号）",
+            "lat": 36.06462,
+            "lon": 120.31943,
+            "id": "office",
+            "kind": "spot",
+            "detail": "沂水路11号"
+          },
+          {
+            "name": "小港码头",
+            "lat": 36.0745,
+            "lon": 120.31039,
+            "id": "xiaogang",
+            "kind": "spot",
+            "detail": "莘县路小港码头片区"
+          },
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "end"
+          }
+        ],
+        [
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "start"
+          },
+          {
+            "name": "青岛市文化馆",
+            "lat": 36.068493,
+            "lon": 120.316836,
+            "id": "culture",
+            "kind": "spot",
+            "detail": "平度路22号"
+          },
+          {
+            "name": "圣弥厄尔天主教堂",
+            "lat": 36.067972,
+            "lon": 120.315611,
+            "id": "church",
+            "kind": "spot",
+            "detail": "浙江路15号"
+          },
+          {
+            "name": "栈桥",
+            "lat": 36.060636,
+            "lon": 120.314611,
+            "id": "pier",
+            "kind": "spot",
+            "detail": "太平路海岸"
+          },
+          {
+            "name": "青岛站",
+            "lat": 36.06417,
+            "lon": 120.3075,
+            "id": "station",
+            "kind": "station",
+            "detail": "铁路车站",
+            "anchor": "end"
+          }
+        ]
+      ]
+    }
+  ]
+}
