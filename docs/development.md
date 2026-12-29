@@ -76,15 +76,22 @@ GitHub Pages 的发布来源选 GitHub Actions。拉取请求运行单元测试�
 
 首页仅读取 `routes/home.json` 的摘要。旅行库和分享链接 `?route=编号` 读取 `routes/index.json`。两个文件均由 `scripts/build-routes.mjs` 在发布时生成。已发布的快照独立于投稿服务，重新构建时如果数据源不可用，工作流会停止并保留线上版本。
 
-### GitHub Issues
+### GitHub 投稿
 
-未配置收件箱时，分享按钮打开 GitHub 表单。仓库需启用 Issues，在 `src/public-routes.js` 的 `repo` 中指定仓库。发布时读取带有完整路线数据的开放 Issue。关闭 Issue 后，下一次发布会从列表移除该行程，GitHub 上仍保留记录。正文上限 60,000 字符，解压后上限 1 MiB。
+启用 Issues 和 Pages，在 `src/route-source.js` 指定仓库。未启用匿名投稿时，所有 GitHub 用户均可提交路线。正文上限 60,000 字符，解压后上限 1 MiB。
+
+1. [发布工作流](../.github/workflows/pages.yml) 从 main 构建。提交、修改或重新打开 Issue 时会检查所有开放投稿，核对标题、摘要、压缩数据、起止日期、站点和坐标。空行程、格式错误和普通 Issue 保持原状。
+2. 归档前重新读取投稿。工作流只将行程中允许公开的字段写入 `data/routes/编号.json`，保留原始作者和编号。内容相同的副本共用首次收录的路线。同编号的其他内容不会覆盖原件。
+3. 新文件提交成功后再部署。发布成功后，工作流复核原文并关闭对应的 Issue。若归档或部署失败，修复后重新运行工作流即可。写入由 GitHub Actions 完成，需允许工作流向 main 提交和关闭 Issue。
+4. 撤下路线时，先确认 Issue 已关闭，再移除对应 JSON 并发布。Git 历史和原 Issue 中仍有公开记录。更改已发布行程时需重新投稿。
+
+本地执行 `node scripts/build-routes.mjs` 只读取本地归档和已配置的匿名投稿源。检查开放的 GitHub 投稿时，可设置 `ROUTE_STAGE` 指向新的临时目录。脚本只生成待归档文件和校验记录，写入仓库和关闭 Issue 由工作流的后续步骤处理。
 
 ### 匿名投稿和审核
 
 1. 在独立的 Supabase 项目中执行 [收件箱迁移](../supabase/migrations/001_inbox.sql)。打开 Data API，使用默认的 `public` 架构。可在空的本地测试库用 [权限测试](../supabase/tests/inbox.sql) 验证。
 2. 在 GitHub 仓库的 Settings → Secrets and variables → Actions → Variables 设置 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_PUBLISHABLE_KEY`。分别使用项目的 HTTPS 地址和 `sb_publishable_` 开头的[公开密钥](https://supabase.com/docs/guides/api/api-keys)。这两项会发送到浏览器，请勿填入管理密钥。本地构建时将相同变量导出到终端环境。
-3. 在 [Actions](https://github.com/annncatto/yaoye/actions/workflows/pages.yml) 选择 Run workflow 并运行 main。分享入口会改用匿名投稿。原有的仓库所有者路线继续展示，其他账号直接新建的 Issue 不会收录。
+3. 在 [Actions](https://github.com/annncatto/yaoye/actions/workflows/pages.yml) 选择 Run workflow 并运行 main。分享入口会改用匿名投稿。已归档的路线继续展示，新的 GitHub 投稿仅收录仓库所有者提交的路线。
 4. 在 Supabase 的 Table Editor 打开 `yaoye_submissions`，查看 `pending` 行的 `trip`。核对地点、住宿、笔记和轨迹，确认适合公开后将 `status` 改成 `approved`，拒绝或撤回时改为 `rejected`。通过后记录即可从公开接口读取。每批处理完再运行一次上述工作流，发布后首页和分享链接同步更新。
 
 浏览器通过 `submit_yaoye_route` 递交一份行程，匿名角色只能读取已通过的路线。提交前移除本机标识、提醒状态、原作者和已删除的预订。单份上限 64 KiB，每天最多 300 站。重复递交相同内容会复用记录。全站每 10 分钟最多接收 20 份新稿，最多保留 200 份待审核。定期清理拒绝的投稿。已收录的记录请保留原编号。

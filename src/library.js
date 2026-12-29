@@ -163,7 +163,7 @@ function submitGitHub(trip, { url, body, copy }) {
     '分享给大家',
     `<section class="publish">
       ${sharingSummary(trip)}
-      <p>${copy ? '先复制路线，到 GitHub 粘贴到正文，保留标题并提交。' : '登录 GitHub，保留预填的标题和正文，提交 Issue。'}关闭后仍有公开记录。</p>
+      <p>${copy ? '先复制路线，到 GitHub 粘贴到正文，保留标题并提交。' : '登录 GitHub，保留预填的标题和正文，提交 Issue。'}通过校验的路线将公开存档。发布成功后自动关闭 Issue。</p>
       <button data-act="copy-body">${copy ? '复制路线' : '复制正文'}</button>
       <textarea hidden readonly aria-label="路线正文"></textarea>
       <a class="primary" data-act="submit" target="_blank" rel="noopener noreferrer">前往 GitHub ${icon('ArrowRight', 17)}</a>
@@ -188,8 +188,8 @@ async function publish(trip) {
     if (trip.days.some((day) => day.length > 300)) throw Error('每天最多可分享 300 个地点')
     const data = importTrip(currentTrip(trip), true)
     if (!data) throw Error('请检查行程的日期和地点')
+    if (!data.days.some((day) => day.length)) throw Error('请先在行程中添加地点')
     if (__YAOYE_INBOX__) {
-      if (!data.days.some((day) => day.length)) throw Error('请先在行程中添加地点')
       const { submitRoute } = await import('./inbox')
       data.id = 'guest'
       data.day = 0

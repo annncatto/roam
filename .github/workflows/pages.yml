@@ -18,6 +18,10 @@ concurrency:
 
 jobs:
   build:
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+      reviewed: ${{ steps.review.outputs.reviewed }}
+      changed: ${{ steps.review.outputs.changed }}
     runs-on: ubuntu-latest
     env:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -38,18 +42,66 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Index open public routes
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Review route submissions and build the public snapshot
+        id: review
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ROUTE_STAGE: ${{ runner.temp }}/review
         run: node scripts/build-routes.mjs
+      - uses: actions/upload-artifact@v4
+        if: steps.review.outputs.reviewed == 'true'
+        with:
+          name: reviewed-routes
+          path: ${{ runner.temp }}/review
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
-  publish:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+  archive:
     needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-routes
+          path: ${{ runner.temp }}/review
+      - name: Recheck submissions before adding them to history
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/route-receipts.mjs verify "$RUNNER_TEMP/review/receipts.json"
+      - name: Save new itineraries without overwriting an existing route
+        run: |
+          mkdir -p data/routes
+          for file in "$RUNNER_TEMP"/review/[0-9]*.json; do
+            name=$(basename "$file")
+            [[ "$name" =~ ^[1-9][0-9]*\.json$ ]]
+            test ! -e "data/routes/$name"
+            cp "$file" "data/routes/$name"
+            git add -- "data/routes/$name"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Archive approved travel routes"
+          git push origin HEAD:refs/heads/main
+
+  publish:
+    needs: [build, archive]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.build.result == 'success' &&
+      (needs.build.outputs.changed != 'true' || needs.archive.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -60,3 +112,26 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+
+  close:
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && needs.build.outputs.reviewed == 'true' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-routes
+          path: ${{ runner.temp }}/review
+      - name: Close unchanged submissions after successful publication
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/route-receipts.mjs close "$RUNNER_TEMP/review/receipts.json"

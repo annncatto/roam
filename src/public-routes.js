@@ -1,6 +1,7 @@
 import { decodePath } from './leg-path.js'
 
-export const repo = 'annncatto/yaoye'
+import { repo, guestOffset } from './route-source.js'
+export { repo, guestOffset }
 const issues = 'https://github.com/' + repo + '/issues'
 const prefix = '【Yaoye 路线】'
 const dataLine =
@@ -228,7 +229,6 @@ async function index(signal) {
   if (!Array.isArray(data?.items)) throw new Error('无法读取路线列表')
   return data.items
 }
-export const guestOffset = 1000000000000
 export const guestName = '旅行者'
 function readItem(row) {
   if (Number.isSafeInteger(row?.number) && row.number > guestOffset && row.trip)
