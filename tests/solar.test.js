@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sunlight } from '../src/solar.js'
+import { sunlight, solarPreview } from '../src/solar.js'
 import { stopSymbol } from '../src/scene.js'
 
 test('the sun rises in the morning and sets on the other side of the skyline', () => {
@@ -8,8 +8,8 @@ test('the sun rises in the morning and sets on the other side of the skyline', (
   const dawn = sunlight(city, Date.parse('2026-12-28T23:05Z'))
   const noon = sunlight(city, Date.parse('2026-12-29T04:00Z'))
   const dusk = sunlight(city, Date.parse('2026-12-29T08:52Z'))
-  assert.ok(dawn.x < noon.x && noon.x < dusk.x)
-  assert.ok(noon.y < dawn.y && noon.y < dusk.y)
+  assert.ok(dawn.phase < noon.phase && noon.phase < dusk.phase)
+  assert.ok(noon.rise > dawn.rise && noon.rise > dusk.rise)
   assert.ok(noon.altitude > 34 && noon.altitude < 37)
   assert.equal(noon.daylight, 1)
   assert.equal(noon.night, 0)
@@ -46,4 +46,36 @@ test('landmarks take precedence over the city prefix', () => {
     ['海滨酒店', 'hotel', 'hotel'],
   ])
     assert.equal(stopSymbol({ name, kind }), expected, name)
+})
+
+test('a low winter sun crosses the whole scene and dips behind the skyline at both ends', () => {
+  const sample = solarPreview({ lat: 31.23, lon: 121.476 }, Date.parse('2026-12-29T04:00Z'))
+  const dawn = sample(0.2),
+    noon = sample(0.5),
+    dusk = sample(0.8)
+  assert.ok(dawn.phase < 0.05 && dusk.phase > 0.95)
+  assert.ok(Math.abs(noon.phase - 0.5) < 1e-9)
+  assert.ok(dawn.rise < 0.1 && dusk.rise < 0.1)
+  assert.equal(noon.rise, 1)
+  assert.ok(dawn.twilight > 0.8 && dusk.twilight > 0.8)
+  assert.equal(noon.twilight, 0)
+  assert.equal(sample(0).sun, 0)
+  assert.equal(sample(1).sun, 0)
+  assert.ok(sample(0.16).sink > 0 && sample(0.84).sink > 0)
+  for (let i = 1; i <= 100; i++) {
+    const a = sample((i - 1) / 100),
+      b = sample(i / 100)
+    assert.ok(b.phase >= a.phase)
+    assert.ok(i <= 50 ? b.rise >= a.rise : b.rise <= a.rise)
+  }
+})
+test('the short preview respects continuous summer daylight and polar night', () => {
+  for (const lat of [80, -80, 90, -90]) {
+    const sample = solarPreview({ lat, lon: 30 }, Date.parse('2026-06-21T12:00Z'))
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const sky = sample(t)
+      assert.ok(Object.values(sky).every(Number.isFinite))
+      assert.equal(sky.sun, lat > 0 ? 1 : 0)
+    }
+  }
 })

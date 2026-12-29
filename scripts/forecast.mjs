@@ -98,7 +98,41 @@ try {
   assert.ok(
     noon.x > dawn.x && noon.y < dawn.y && noon.y >= area.y && noon.x + noon.width <= area.x + area.width,
   )
+  const cycle = page.getByRole('button', { name: '预览一天的日照' })
+  const tripBefore = await page.evaluate(() => localStorage.getItem('roam.trips.v1'))
+  await cycle.tap()
+  assert.equal(await cycle.getAttribute('aria-pressed'), 'true')
+  await cycle.tap()
+  assert.equal(await cycle.getAttribute('aria-pressed'), 'false')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await cycle.tap()
+  const waitForSun = (from, to, visible = true) =>
+    page.waitForFunction(
+      ([from, to, visible]) => {
+        const sky = document.querySelector('.stop-scene').style
+        const progress = parseFloat(sky.getPropertyValue('--phase'))
+        const opacity = parseFloat(sky.getPropertyValue('--disc'))
+        return progress >= from && progress <= to && (visible ? opacity > 0.95 : opacity < 0.05)
+      },
+      [from, to, visible],
+    )
+  await waitForSun(0.01, 0.08)
+  const morning = await sun.boundingBox()
+  await waitForSun(0.49, 0.55)
+  const midday = await sun.boundingBox()
+  await waitForSun(0.97, 1)
+  const evening = await sun.boundingBox()
+  assert.ok(evening.x - morning.x > area.width * 0.25)
+  assert.ok(midday.y + 10 < Math.min(morning.y, evening.y))
+  await waitForSun(1, 1, false)
+  await page.waitForSelector('.sun-cycle[aria-pressed="false"]')
+  assert.deepEqual(await sun.boundingBox(), noon)
+  assert.equal(await page.evaluate(() => localStorage.getItem('roam.trips.v1')), tripBefore)
+  assert.equal(count, 2)
+  await cycle.tap()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.tap('[data-act=day-2]')
+  assert.equal(await cycle.getAttribute('aria-pressed'), 'false')
   assert.equal(await button.innerText(), '16°')
   assert.doesNotMatch(await button.getAttribute('title'), /降水/)
   await page.tap('[data-act=day-3]')

@@ -431,7 +431,12 @@
    when a long title or journal makes this stop taller. */
 #card .stop-scene {
   --sky: color-mix(in srgb, #51576c, #e2e3e7 var(--daylight, 100%));
-  background: var(--sky);
+  --haze: color-mix(in srgb, #eed0c7, #ffb079 calc(100% * var(--phase, 0.5)));
+  background: color-mix(in srgb, var(--sky), var(--haze) var(--twilight, 0%));
+  --terrain: min(83cqh, 38cqw);
+  --east: 0.48;
+  --west: 0.54;
+  --travel: 32%;
   container-type: size;
   overflow: hidden;
   pointer-events: none;
@@ -442,6 +447,17 @@
   width: 45%;
   color: var(--accent);
 }
+.stop-scene .sun-cycle {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0 0 0 21%;
+  scale: none;
+  border-radius: 0;
+}
+.stop-scene .sun-cycle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
 .stop-scene svg {
   position: absolute;
   bottom: 0;
@@ -450,9 +466,29 @@
   height: 100%;
 }
 .stop-scene .land {
-  height: auto;
-  aspect-ratio: 2.18;
-  max-height: 100%;
+  height: var(--terrain);
+}
+/* East and west are heights above the base of each silhouette. */
+.stop-scene[data-scene='museum'] {
+  --west: 0.61;
+}
+.stop-scene[data-scene='hotel'] {
+  --west: 0.59;
+}
+.stop-scene[data-scene='waterfront'] {
+  --west: 0.46;
+}
+.stop-scene[data-scene='train'] {
+  --east: 0.51;
+  --west: 0.56;
+}
+.stop-scene[data-scene='airport'] {
+  --travel: 23%;
+  --west: 0.61;
+}
+.stop-scene[data-scene='hills'] {
+  --west: 0.5;
+  --travel: 39%;
 }
 .stop-scene .far {
   fill: color-mix(in srgb, #40465b, #a1a7b6 var(--daylight, 100%));
@@ -468,15 +504,16 @@
 }
 .stop-scene i {
   position: absolute;
-  width: 24%;
-  width: min(24cqw, 55cqh);
+  width: min(20cqw, 41cqh);
   aspect-ratio: 1;
   border-radius: 50%;
   translate: -50% -50%;
 }
 .sun-disc {
-  left: var(--sun-x, 54%);
-  top: var(--sun-y, 33%);
+  --level: calc(var(--east) + (var(--west) - var(--east)) * var(--phase, 0.5));
+  --horizon: calc(100% - var(--terrain) * var(--level));
+  left: calc(32% + var(--travel) * var(--phase, 0.5));
+  top: calc(var(--horizon) + (25% - var(--horizon)) * var(--rise, 1) + 28% * var(--sink, 0));
   background: var(--focus);
   opacity: var(--disc, 1);
 }
@@ -549,6 +586,7 @@
   height: 32px;
   padding: 5px 2px;
 }
+.stop-line.target:has(.sun-cycle:is(:hover, [aria-pressed='true'])) .drag:not(:focus-visible),
 .stop .stop-line.target.linked:not(:hover, :focus-within) .drag {
   opacity: 0;
 }

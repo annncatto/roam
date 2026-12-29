@@ -9,7 +9,7 @@ import {
   Sun,
 } from 'lucide'
 import { $, dialog, icon } from './ui'
-import { sunlight } from './solar'
+import { bindSky } from './sky'
 import { getWeather } from './weather'
 import './forecast.css'
 
@@ -53,30 +53,15 @@ function showForecast(button, city, info) {
 export function localSky(card, city) {
   const controller = new AbortController()
   let forecast, localDay, fetchedDay, pending, timer
-  let minute
+  const illuminate = bindSky(card, city, controller.signal)
   let retry = 0
-  function light(now) {
-    const sky = sunlight(city, now)
-    for (const [name, value] of Object.entries({
-      'sun-x': sky.x.toFixed(2) + '%',
-      'sun-y': sky.y.toFixed(2) + '%',
-      disc: sky.sun.toFixed(3),
-      night: sky.night.toFixed(3),
-      daylight: (sky.daylight * 100).toFixed(2) + '%',
-    }))
-      card.style.setProperty('--' + name, value)
-  }
   function update() {
     clearTimeout(timer)
     if (controller.signal.aborted || document.hidden || card.hidden) return
     const now = Date.now()
     const button = $('.forecast', card)
     if (!button && !$('.stop-scene', card)) return
-    const tick = Math.floor(now / 60000)
-    if (minute !== tick) {
-      minute = tick
-      light(now)
-    }
+    illuminate(now)
     timer = setTimeout(update, 60010 - (now % 60000))
     if (!button) return
     const date = button.dataset.date
