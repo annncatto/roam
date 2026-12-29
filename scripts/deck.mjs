@@ -51,6 +51,31 @@ async function openTrip(mobile) {
   return page
 }
 
+// Check the rendered columns after a card reflow, including the skewed digit.
+async function checkColumns(page) {
+  const { numbers, labels, edges, height } = await page.locator('#card').evaluate((card) => {
+    const rects = (selector) =>
+      Array.from(card.querySelectorAll(selector), (e) => e.getBoundingClientRect())
+    const band = card.querySelector('.target').getBoundingClientRect()
+    const bounds = card.getBoundingClientRect()
+    return {
+      edges: [band.left - bounds.left, bounds.right - band.right],
+      numbers: rects('.stop-line .seq').map((r) => r.x + r.width / 2),
+      labels: rects('.stop-detail strong span, .current .leg, .pair-meta').map((r) => r.x),
+      height: band.height,
+    }
+  })
+  assert.ok(
+    edges.every((delta) => delta >= -0.5),
+    'highlight protrudes outside card',
+  )
+  for (const axis of [numbers, labels]) {
+    assert.ok(axis.length >= 2)
+    assert.ok(Math.max(...axis) - Math.min(...axis) < 0.5, 'Misaligned column: ' + axis)
+  }
+  return height
+}
+
 async function desktopTest() {
   const page = await openTrip(false)
   const card = page.locator('#card')
@@ -73,6 +98,17 @@ async function desktopTest() {
   await page.waitForFunction(() => document.querySelector('.days').scrollLeft > 0)
   await page.locator('.stop-detail').first().hover()
   await page.waitForSelector('[data-stops~="0"].linked')
+  await page.locator('.stop-detail').nth(1).hover()
+  await page.waitForSelector('.stop-line[data-stop="1"].linked')
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.transitionProperty === 'translate')
+        .map((a) => a.finished),
+    ),
+  )
+  await checkColumns(page)
   await page.locator('.leg').first().hover()
   const leg = page.locator('.leg').first()
   assert.equal(await leg.evaluate((el) => getComputedStyle(el).color), 'rgb(28, 29, 35)')
@@ -80,6 +116,7 @@ async function desktopTest() {
   await page.waitForSelector('.pair-nav')
   assert.equal(await page.locator('.stop-line').count(), 2)
   assert.equal(await page.locator('.stop-scene').count(), 1)
+  await checkColumns(page)
   await page.click('[aria-label="下一段"]')
   assert.equal(await page.locator('.target').getAttribute('data-stop'), '2')
   await page.click('[aria-label="上一段"]')
@@ -118,6 +155,13 @@ async function phoneTest() {
   const tap = (name) => page.tap('[data-act="' + name + '"]')
   const fits = (selector) => page.locator(selector).evaluate((e) => e.scrollHeight <= e.clientHeight + 1)
   assert.ok(await fits('.city-name'))
+  const height = await checkColumns(page)
+  await tap('visit-0')
+  assert.equal(await checkColumns(page), height, 'next stop should not change single-line band height')
+  await tap('leg-1')
+  assert.equal(await checkColumns(page), height)
+  await tap('back')
+  await tap('visit-0')
   await swipe('.drag', 0, 84)
   await page.waitForFunction(() => document.querySelector('.stop-detail span').textContent === '地点 1')
   await tap('day-1')

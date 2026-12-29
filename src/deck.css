@@ -3,6 +3,11 @@
 }
 #card {
   --gutter: 18px;
+  /* Keep labels and leg estimates on one axis as the next stop changes. */
+  --stop-start: 12px;
+  --seq-size: 32px;
+  --stop-gap: 8px;
+  --label-start: calc(var(--stop-start) + var(--seq-size) + var(--stop-gap));
   --head: 77px;
   --accent: #181b21;
   --quick: cubic-bezier(0.16, 1, 0.3, 1);
@@ -246,8 +251,7 @@
 }
 #card .stops,
 .pair-card {
-  margin: 0 calc(-1 * var(--gutter)) 0 calc(-1 * var(--gutter) - 12px);
-  padding: 0 0 0 12px;
+  margin-inline: calc(-1 * var(--gutter));
   max-height: min(53dvh, 522px);
 }
 .stop {
@@ -262,16 +266,17 @@
   position: static;
   grid-column: 1;
   grid-row: 1;
-  padding: 0 0 0 calc(var(--gutter) - 6px);
+  padding-left: var(--stop-start);
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--stop-gap);
   min-width: 0;
   min-height: 48px;
   justify-content: flex-start;
 }
 .stop-line .seq {
-  width: 32px;
+  flex: none;
+  width: var(--seq-size);
   height: 42px;
   position: relative;
   color: var(--accent);
@@ -313,6 +318,7 @@
   font-weight: 600;
   padding: 3px 0;
   position: relative;
+  transition: color 0.14s;
 }
 .stop-detail > strong {
   align-items: center;
@@ -329,14 +335,6 @@
 .stop-line:not(.target):is(.linked, :hover) .stop-detail,
 .stop-line:not(.target):is(.linked, :hover) .seq {
   color: var(--focus);
-}
-.stop-line:not(.target):is(.linked, :hover) .stop-detail {
-  translate: 3px 0;
-}
-.stop-line .stop-detail {
-  transition:
-    translate 0.18s var(--quick),
-    color 0.14s;
 }
 .stop .leg {
   grid-column: 2;
@@ -373,8 +371,8 @@
 .stop.current .leg {
   position: absolute;
   z-index: 1;
-  bottom: 6px;
-  left: calc(var(--gutter) + 35px);
+  bottom: 10px;
+  left: var(--label-start);
   padding: 0;
   height: 28px;
   color: #d4d6dc;
@@ -383,11 +381,8 @@
   color: white;
 }
 .stop.current:has(.leg) .stop-detail {
-  padding-bottom: 32px;
-  padding-top: 10px;
-}
-.stop.current:has(.leg) .target {
-  min-height: 70px;
+  padding-bottom: 38px;
+  padding-top: 14px;
 }
 .stop-line .stop-detail > strong span {
   display: -webkit-box;
@@ -417,14 +412,14 @@
   padding-block: 7px;
 }
 
+/* Open the band towards the skyline. Equal insets keep its visual centre
+   level with the text, including when a second line increases the height. */
 .stop-line.target {
   position: relative;
   color: white;
   background: var(--accent);
-  min-height: 72px;
-  margin-left: -10px;
-  padding-left: calc(var(--gutter) + 4px);
-  clip-path: polygon(0 5%, 100% 0, 100% 93%, 4% 100%);
+  min-height: 80px;
+  clip-path: polygon(7px 6px, 100% 0, 100% 100%, 0 calc(100% - 6px));
   padding-right: 42%;
 }
 /* Sky and terrain share the same bounds. The skyline stays bottom-aligned
@@ -466,7 +461,9 @@
   height: 100%;
 }
 .stop-scene .land {
-  height: var(--terrain);
+  /* Bleed past fractional pixels so the sky cannot show under the buildings. */
+  bottom: -1px;
+  height: calc(var(--terrain) + 1px);
 }
 /* East and west are heights above the base of each silhouette. */
 .stop-scene[data-scene='museum'] {
@@ -529,15 +526,12 @@
 }
 .stop-line.target .seq {
   color: white;
-  font-size: 38px;
+}
+.stop-line.target .seq:not(.visited) {
+  top: -1px;
+  font-size: 36px;
   letter-spacing: -0.025em;
-  transform: skew(-7deg);
-}
-.stop-line.target .seq.visited {
-  transform: none;
-}
-.target .stop-detail > strong {
-  letter-spacing: 0.02em;
+  transform: skew(-6deg);
 }
 .stop-line:not(.target).linked .seq {
   color: white;
@@ -561,7 +555,6 @@
 
 .stop-line.target .stop-detail {
   font-size: 21px;
-  letter-spacing: 0.01em;
 }
 .target .stop-detail strong {
   flex-wrap: wrap;
@@ -607,7 +600,6 @@
 @media (hover: none) {
   .stop-line:not(.target):hover .stop-detail:not(:active) {
     color: inherit;
-    translate: none;
   }
 }
 
@@ -669,7 +661,7 @@
   padding-right: var(--gutter);
 }
 .pair-meta {
-  margin: 0 var(--gutter) 12px calc(var(--gutter) + 35px);
+  margin: 0 var(--gutter) 12px var(--label-start);
   color: var(--focus);
   font-size: 13px;
 }
@@ -752,6 +744,7 @@ body:not(.depart) #planner:not([hidden]) #card {
 @media (max-width: 700px) {
   #card {
     --gutter: 14px;
+    --stop-start: 8px;
     --head: 65px;
   }
   .deck-title b {
@@ -781,12 +774,12 @@ body:not(.depart) #planner:not([hidden]) #card {
   .stop-line {
     min-height: 46px;
   }
-  .stop-line.target,
-  #card .cal-fields {
-    min-height: 62px;
+  .stop-line.target {
+    min-height: 76px;
   }
   #card .cal-fields {
     height: 62px;
+    min-height: 62px;
   }
   #card .cal-field strong {
     font-size: 26px;
@@ -814,6 +807,7 @@ body:not(.depart) #planner:not([hidden]) #card {
   #card {
     --gutter: 11px;
     --head: 59px;
+    --stop-gap: 4px;
   }
   .deck-title {
     gap: 6px;
@@ -842,14 +836,8 @@ body:not(.depart) #planner:not([hidden]) #card {
   #card .stats b {
     font-size: 32px;
   }
-  .stop-line {
-    gap: 5px;
-  }
-  .stop-line.target .seq {
-    font-size: 31px;
-  }
-  .stop.current .leg {
-    left: calc(var(--gutter) + 31px);
+  .stop-line.target .seq:not(.visited) {
+    font-size: 32px;
   }
   .stop-line.target .stop-detail {
     font-size: 16px;
