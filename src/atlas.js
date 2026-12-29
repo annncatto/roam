@@ -161,7 +161,7 @@ export function initMap(select, selectCountry, expandAtlas) {
         label.textContent = city.name
         button.append(label)
         button.onclick = (event) => {
-          if (!event.detail || !moved) select(city)
+          if (!event.detail) select(city) // Keyboard or assistive activation.
         }
         buttons.set(city, button)
         pins.append(button)
@@ -203,8 +203,6 @@ export function initMap(select, selectCountry, expandAtlas) {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
   async function pick({ x, y }) {
-    const pin = hits.find((p) => Math.hypot(x - p.x, y - p.y) < 12)
-    if (pin) return select(pin.city)
     const point = [wrap(cx + (x - w / 2) / (base * zoom)), cy + (y - h / 2) / (base * zoom)]
     if (Math.abs(x - w / 2) > (base * zoom) / 2 || point[1] < -0.36 || point[1] > 0.2) return
     const location = projection.invert(point)
@@ -218,15 +216,21 @@ export function initMap(select, selectCountry, expandAtlas) {
     if (rows.length === 1) select(rows[0])
     else if (rows.length) selectCountry(rows)
   }
+  const dragged = (point) => Math.hypot(start.x - point.x, start.y - point.y) >= (start.city ? 8 : 5)
   scene.addEventListener(
     'pointerdown',
     (e) => {
       if (e.button !== 0) return
       const point = position(e)
       pointers.set(e.pointerId, point)
-      start = point
+      const label = e.target.closest('.pin')
+      // Labels live in the DOM, while their dots are drawn on the canvas.
+      const pin = hits.find((p) =>
+        label ? buttons.get(p.city) === label : Math.hypot(point.x - p.x, point.y - p.y) < 12,
+      )
+      start = { ...point, city: pin?.city }
       moved = pointers.size > 1
-      if (!e.target.closest('.pin')) canvas.setPointerCapture(e.pointerId)
+      canvas.setPointerCapture(e.pointerId)
     },
     { signal },
   )
@@ -236,8 +240,7 @@ export function initMap(select, selectCountry, expandAtlas) {
       const prev = pointers.get(e.pointerId)
       if (!prev) return
       const point = position(e)
-      if (!moved && Math.hypot(start.x - point.x, start.y - point.y) < 5) return
-      if (!moved) canvas.setPointerCapture(e.pointerId)
+      if (!moved && !dragged(point)) return
       moved = true
       pointers.set(e.pointerId, point)
       const other = [...pointers.values()].find((p) => p !== point)
@@ -257,7 +260,11 @@ export function initMap(select, selectCountry, expandAtlas) {
   scene.addEventListener(
     'pointerup',
     (e) => {
-      if (release(e) && !moved && e.target === canvas) pick(position(e))
+      if (!release(e) || moved) return
+      const point = position(e)
+      if (dragged(point)) return
+      if (start.city) select(start.city)
+      else pick(point)
     },
     { signal },
   )

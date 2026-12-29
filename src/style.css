@@ -146,9 +146,15 @@ main,
 .pin {
   position: absolute;
   pointer-events: auto;
+  touch-action: none;
+  /* Its transform is a map coordinate. Keep the hit target on the marker. */
+  transition: none;
   flex-direction: column;
   gap: 6px;
   white-space: nowrap;
+}
+.pin:active {
+  scale: none;
 }
 .pin span {
   font-size: 13px;
@@ -171,6 +177,12 @@ main,
   background: #202328;
   box-shadow: 0 0 0 1.6px #fffdf1;
 }
+.pin b::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+}
 .pin:hover,
 .pin:focus-visible {
   z-index: 3;
@@ -186,6 +198,7 @@ main,
 .pin:is(:hover, :focus-visible) b:after {
   content: '';
   position: absolute;
+  pointer-events: none;
   inset: -7px;
   border-radius: 100%;
   border: 1px solid var(--focus);

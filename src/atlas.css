@@ -70,8 +70,6 @@
 .flat .pin {
   height: 44px;
   min-width: 44px;
-  touch-action: none;
-  transition: none;
 }
 .flat .pin span {
   font-size: 14px;

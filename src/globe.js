@@ -248,7 +248,10 @@ export function initMap(select, selectCountry, expandAtlas) {
         b.className = 'pin'
         b.innerHTML = '<span>' + esc(city.name) + '</span><b></b>'
 
-        b.onclick = () => select(city)
+        b.onpointerdown = (event) => press(event, city)
+        b.onclick = (event) => {
+          if (!event.detail) select(city) // Keyboard or assistive activation.
+        }
         b.onpointerenter = () => {
           idle = performance.now() + 1800
         }
@@ -385,15 +388,24 @@ export function initMap(select, selectCountry, expandAtlas) {
     })
   }
   let moved = false,
-    start
-  canvas.onpointerdown = (e) => {
+    start,
+    pressedCity
+  function press(e, city) {
+    if (e.button !== 0) return
+    // A label can move or be replaced by the full atlas between down and up.
+    // Capture on the stable canvas so dragging from a label rotates the globe.
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, e)
     takeControl()
     hover = null
     moved = pointers.size > 1
     start = e
+    pressedCity = city
   }
+  canvas.onpointerdown = (e) => press(e)
+  const dragged = (e) =>
+    Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >
+    (pressedCity && e.pointerType === 'touch' ? 8 : 4)
   canvas.onpointermove = (e) => {
     const prev = pointers.get(e.pointerId),
       x = e.clientX,
@@ -407,7 +419,7 @@ export function initMap(select, selectCountry, expandAtlas) {
       }
       return
     }
-    if (Math.hypot(x - start.clientX, y - start.clientY) > 4) moved = true
+    if (dragged(e)) moved = true
     pointers.set(e.pointerId, e)
     if (!moved) return
     if (pointers.size > 1) {
@@ -426,12 +438,13 @@ export function initMap(select, selectCountry, expandAtlas) {
   }
   canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
   canvas.onpointerup = async (e) => {
-    pointers.delete(e.pointerId)
+    if (!pointers.delete(e.pointerId)) return
     idle = performance.now() + 4200
-    if (moved) {
+    if (moved || dragged(e)) {
       draw()
       return
     }
+    if (pressedCity) return select(pressedCity)
     const x = e.clientX,
       y = e.clientY,
       f = locate(x, y)
