@@ -14,6 +14,8 @@ npm run dev
 export URL=http://127.0.0.1:4173/
 node scripts/check.mjs
 node scripts/phone-map.mjs
+node scripts/city-pins.mjs
+node scripts/forecast.mjs
 node scripts/city-extent.mjs
 node scripts/local-trip.mjs
 node scripts/cities.mjs

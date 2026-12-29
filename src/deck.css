@@ -427,7 +427,13 @@
   clip-path: polygon(0 5%, 100% 0, 100% 93%, 4% 100%);
   padding-right: 42%;
 }
+/* Sky and terrain share the same bounds. The skyline stays bottom-aligned
+   when a long title or journal makes this stop taller. */
 #card .stop-scene {
+  --sky: color-mix(in srgb, #51576c, #e2e3e7 var(--daylight, 100%));
+  background: var(--sky);
+  container-type: size;
+  overflow: hidden;
   pointer-events: none;
   position: absolute;
   right: 0;
@@ -435,6 +441,54 @@
   height: 100%;
   width: 45%;
   color: var(--accent);
+}
+.stop-scene svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+.stop-scene .land {
+  height: auto;
+  aspect-ratio: 2.18;
+  max-height: 100%;
+}
+.stop-scene .far {
+  fill: color-mix(in srgb, #40465b, #a1a7b6 var(--daylight, 100%));
+}
+.stop-scene .middle {
+  fill: color-mix(in srgb, #30354b, #5c6372 var(--daylight, 100%));
+}
+.stop-scene .water {
+  fill: color-mix(in srgb, #353a52, #b9bfcd var(--daylight, 100%));
+}
+.stop-scene .lit {
+  fill: color-mix(in srgb, #ffdb88, #cdd1db var(--daylight, 100%));
+}
+.stop-scene i {
+  position: absolute;
+  width: 24%;
+  width: min(24cqw, 55cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+.sun-disc {
+  left: var(--sun-x, 54%);
+  top: var(--sun-y, 33%);
+  background: var(--focus);
+  opacity: var(--disc, 1);
+}
+.stop-scene .night-disc {
+  width: 14%;
+  width: min(15cqw, 34cqh);
+  left: 51%;
+  top: 30%;
+  opacity: var(--night, 0);
+}
+.stop-scene[data-scene='airport'] .night-disc {
+  left: 39%;
 }
 .stop-line.target .seq {
   color: white;
@@ -482,9 +536,21 @@
 .target .stop-detail > small {
   color: #ced2da;
 }
-.target .drag {
+/* Keep the sorting grip distinct from the illuminated windows. */
+.stop-line.target .drag {
+  right: 0;
+  width: 32px;
+  height: 100%;
   color: white;
-  filter: drop-shadow(0 1px 2px #16171c);
+}
+.stop-line.target .drag svg {
+  background: var(--accent);
+  width: 24px;
+  height: 32px;
+  padding: 5px 2px;
+}
+.stop .stop-line.target.linked:not(:hover, :focus-within) .drag {
+  opacity: 0;
 }
 .stop-line .seq:hover {
   scale: 1.14;

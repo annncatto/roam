@@ -15,6 +15,7 @@ import { $, btn, esc, icon, modal, dialog, toast } from './ui'
 import { themePicker } from './theme'
 import './planner.css'
 import { cardMotion } from './card-motion'
+import { localSky } from './forecast'
 import './deck.css'
 
 export function openPlanner(city, trip, exit, showTrips, outline) {
@@ -37,6 +38,7 @@ export function openPlanner(city, trip, exit, showTrips, outline) {
     stopWatching
   let draftId
   const motion = cardMotion(card)
+  const sky = localSky(card, city)
   const map = createMap(
     city,
     mapPlace,
@@ -205,6 +207,7 @@ export function openPlanner(city, trip, exit, showTrips, outline) {
       })
     } else if (!planning) {
       body.innerHTML = setupHTML(draft, stage, !!trip)
+      sky.update()
       if (stage === 0)
         bindCalendar(body, draft, () => {
           saveDraft()
@@ -213,6 +216,7 @@ export function openPlanner(city, trip, exit, showTrips, outline) {
       if (stage === 1) bindDepartures(body, draft)
     } else {
       body.innerHTML = dayHTML(trip, route(), segments, pair, network, tracing)
+      sky.update()
       const days = $('.days', body),
         active = $('.active', days)
       days.scrollLeft = active.offsetLeft - days.offsetLeft - (days.clientWidth - active.offsetWidth) / 2
@@ -755,6 +759,7 @@ export function openPlanner(city, trip, exit, showTrips, outline) {
     stopWatching?.()
     drive?.destroy()
     motion.remove()
+    sky.remove()
     document.removeEventListener('keydown', onKey)
     $('#toast').hidden = true
     search?.stop()

@@ -1,0 +1,65 @@
+#card .daybar .forecast {
+  min-width: 39px;
+  height: min(50px, var(--head));
+  flex-direction: column;
+  gap: 4px;
+  font: 600 18px/1 var(--narrow);
+  color: var(--ink);
+  border-radius: 0;
+}
+.daybar .forecast:disabled {
+  visibility: hidden;
+}
+#card .daybar .forecast:hover {
+  color: var(--focus);
+}
+.daybar:has(.forecast:not([hidden])) .days button {
+  min-width: 46px;
+}
+#modal:has(.daily-weather) {
+  width: min(340px, 92vw);
+  border-radius: 0;
+  border: none;
+  background: var(--paper);
+}
+#modal:has(.daily-weather) .heading {
+  margin-bottom: -3px;
+}
+.daily-weather {
+  color: #22232a;
+  font-variant-numeric: tabular-nums;
+}
+.daily-weather > time {
+  color: #646979;
+  font: 13px var(--mono);
+}
+.daily-weather > div {
+  margin: 22px 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 48px/1 var(--narrow);
+}
+.daily-weather > div svg {
+  margin-right: auto;
+}
+.daily-weather strong {
+  font-weight: 600;
+}
+.daily-weather strong:first-of-type,
+.daily-weather div span {
+  color: #767c8a;
+}
+.daily-weather footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.daily-weather a {
+  font-size: 12px;
+  color: #646979;
+  text-decoration: none;
+}

@@ -1,4 +1,4 @@
-import { scene } from './scene'
+import { scene, stopSymbol } from './scene'
 import { mileage, viewButton } from './mileage'
 import { btn, esc, icon, dialog, modal, $ } from './ui'
 import { advance, short, options, modes, totals } from './itinerary'
@@ -8,12 +8,6 @@ function dayProgress(route, segments) {
   const count = route.filter((p) => p.visited).length
   return `<div class="day-progress" aria-label="打卡 ${count} / ${route.length}"><span class="day-count">${icon('Check', 15)}<b>${count}</b>/${route.length}</span>
   ${minutes ? `<span class="day-estimate">${distance(km)} · 约 ${minutes} 分</span>` : ''}</div>`
-}
-function stopSymbol(p) {
-  if (p.kind === 'hotel' || p.anchor === 'hotel') return 'BedDouble'
-  if (p.kind === 'station') return /机场|空港|airport/i.test(p.name) ? 'Luggage' : 'TrainFront'
-  if (/山|公园|海|湖|峰|谷|森林|河/.test(p.name)) return 'hills'
-  return 'city'
 }
 function stopLine(p, i, target, focus = false, pair = false) {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time) ? p.time : ''
@@ -97,7 +91,7 @@ export function dayHTML(trip, route, segments, pair, network, tracing) {
         `<button data-act="day-${i}" class="${i === trip.day ? 'active' : ''}" aria-pressed="${i === trip.day}"><b><i>D</i>${String(i + 1).padStart(2, '0')}</b><small>${short(advance(trip.start, i))}</small></button>`,
     )
     .join('')
-  const head = `<header class="daybar deck-head"><div class="days">${days}</div>${segments.length || tracing ? viewButton(tracing) : ''}${btn('edit', 'CalendarDays', '编辑旅行')}</header>`
+  const head = `<header class="daybar deck-head"><div class="days">${days}</div><button type="button" class="forecast" data-date="${advance(trip.start, trip.day)}" hidden></button>${segments.length || tracing ? viewButton(tracing) : ''}${btn('edit', 'CalendarDays', '编辑旅行')}</header>`
   if (tracing) return head + mileage(segments)
   if (pair) return head + pairView(route, pair, network)
   const rows = route
