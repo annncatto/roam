@@ -430,8 +430,8 @@
 /* Sky and terrain share the same bounds. The skyline stays bottom-aligned
    when a long title or journal makes this stop taller. */
 #card .stop-scene {
-  --sky: color-mix(in srgb, #51576c, #e2e3e7 var(--daylight, 100%));
-  --haze: color-mix(in srgb, #eed0c7, #ffb079 calc(100% * var(--phase, 0.5)));
+  --sky: color-mix(in srgb, var(--planned), #e2e3e7 var(--daylight, 100%));
+  --haze: color-mix(in srgb, #eed0c7, #b5add2 calc(100% * var(--phase, 0.5)));
   background: color-mix(in srgb, var(--sky), var(--haze) var(--twilight, 0%));
   --terrain: min(83cqh, 38cqw);
   --east: 0.48;

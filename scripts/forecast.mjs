@@ -144,6 +144,20 @@ try {
   assert.equal(count, 3)
   assert.equal(await sun.evaluate((el) => getComputedStyle(el).opacity), '0')
   assert.equal(await page.locator('.night-disc').evaluate((el) => getComputedStyle(el).opacity), '1')
+  const nightPalette = () =>
+    page.locator('.stop-scene').evaluate((scene) => {
+      const context = document.createElement('canvas').getContext('2d')
+      context.fillStyle = getComputedStyle(scene).backgroundColor
+      context.fillRect(0, 0, 1, 1)
+      return [
+        Array.from(context.getImageData(0, 0, 1, 1).data),
+        getComputedStyle(scene.querySelector('.night-disc path')).fill,
+      ]
+    })
+  const redSky = [[255, 0, 37, 255], 'rgb(255, 255, 255)']
+  assert.deepEqual(await nightPalette(), redSky)
+  await page.tap('[data-act=leg-1]')
+  assert.deepEqual(await nightPalette(), redSky)
   await page.tap('[data-act=day-1]')
   assert.equal(await button.isVisible(), false)
   assert.equal(count, 3, 'connection errors use backoff')

@@ -60,6 +60,11 @@ export function bindSky(card, city, signal) {
       // continuous as the preview begins and returns to the live reading.
       const fields = sky.sun ? Object.keys(sky) : ['daylight', 'twilight', 'sun', 'night']
       for (const key of fields) fade[key] += (sky[key] - live[key]) * blend
+      // On a daytime replay the two discs share part of the sky.
+      if (live.sun && sky.night) {
+        fade.sun = live.sun * Math.max(0, 1 - 2 * blend)
+        fade.night = sky.night * Math.max(0, 2 * blend - 1)
+      }
       paint(scene, fade)
     }
     draw(start)

@@ -82,7 +82,7 @@ export function stopSymbol(p) {
 }
 export function scene(kind = 'hills') {
   return `<span class="stop-scene" data-scene="${kind}">
-    <i class="sun-disc"></i><i class="night-disc"><svg viewBox="0 0 32 32"><path fill="#ffefa9" d="M13 1A15 15 0 1 0 30 22A14 14 0 0 1 13 1Z"/></svg></i>
+    <i class="sun-disc"></i><i class="night-disc"><svg viewBox="0 0 32 32"><path fill="#fff" d="M13 1A15 15 0 1 0 30 22A14 14 0 0 1 13 1Z"/></svg></i>
     <svg class="land" viewBox="0 0 240 100" preserveAspectRatio="none" fill="currentColor">${scenes[kind]}</svg>
     <svg viewBox="0 0 240 100" preserveAspectRatio="none" fill="currentColor"><path class="burn" d="${__PAPER_EDGE__}"/></svg>
     <button type="button" class="sun-cycle" aria-label="预览一天的日照" aria-pressed="false"></button>
