@@ -216,5 +216,5 @@ if (/^[1-9]\d{0,12}$/.test(routeNumber)) showTrips(Number(routeNumber))
 $('.about').onclick = () =>
   dialog(
     'Yaoye',
-    `<p>旅行自动保存在此浏览器。发布到 GitHub 后，所有人都能查看和保存副本。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br><a href="https://layercake.openstreetmap.us/layers/boundaries/" target="_blank">市界 · OpenStreetMap US Layercake</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
+    `<p>旅行自动保存在此浏览器。路线公开后，所有人都能查看和保存副本。</p><br><small><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank">NASA Blue Marble</a><br><a href="https://layercake.openstreetmap.us/layers/boundaries/" target="_blank">市界 · OpenStreetMap US Layercake</a><br>Natural Earth · <a href="https://www.geonames.org/" target="_blank">GeoNames</a> · Open-Meteo · Wikipedia<br>OpenFreeMap · OpenMapTiles · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a></small>`,
   )

@@ -3,13 +3,44 @@ import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { routePreview } from './route-preview.mjs'
-import { decode, repo } from '../src/public-routes.js'
+import { inboxConfig } from '../src/inbox.js'
+import { currentTrip, decode, guestName, guestOffset, repo } from '../src/public-routes.js'
 import { importTrip } from '../src/trip-import.js'
 
 const endpoint = 'https://api.github.com/repos/' + repo + '/issues'
 const target = fileURLToPath(new URL('../dist/routes/index.json', import.meta.url))
 
-export async function collectRoutes({ request = fetch, token } = {}) {
+// Use only the same public role as a visitor. Never issue an admin query and
+// never turn a temporarily unavailable inbox into an empty published snapshot.
+async function* approvedRoutes(config, request) {
+  let after = 0
+  for (;;) {
+    const url = new URL('yaoye_submissions', config.url)
+    url.search = 'select=id,trip,status&status=eq.approved&order=id.asc&limit=100&id=gt.' + after
+    const response = await request(url.href, {
+      headers: { apikey: config.key },
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+    })
+    if (!response.ok) throw Error('Inbox request failed (HTTP ' + response.status + ')')
+    const rows = await response.json()
+    if (!Array.isArray(rows)) throw Error('Invalid response from inbox')
+    if (!rows.length) return
+    for (const { id, status, trip: raw } of rows) {
+      const number = guestOffset + id
+      if (!Number.isSafeInteger(number) || id <= after || number > 9999999999999)
+        throw Error('Invalid inbox sequence')
+      after = id
+      if (status !== 'approved') continue
+      const parsed = importTrip(raw, true)
+      if (!parsed?.days.some((day) => day.length)) throw Error('Check approved submission ' + id)
+      const trip = currentTrip({ ...parsed, id: 'guest', day: 0 })
+      yield { number, author: guestName, trip }
+    }
+  }
+}
+
+export async function collectRoutes({ request = fetch, token, inbox } = {}) {
   const headers = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
@@ -34,6 +65,9 @@ export async function collectRoutes({ request = fetch, token } = {}) {
     // Issue fields go into Pages, never the expanded trip or user metadata.
     for (const issue of rows) {
       if (issue?.state !== 'open' || 'pull_request' in issue) continue
+      // After switching to moderation, only the owner's legacy Issues remain trusted.
+      if (inbox && issue.user?.login !== repo.split('/')[0]) continue
+      if (issue.number >= guestOffset) continue
       const route = await decode(issue)
       const trip = route && importTrip(route.trip, true)
       if (!trip) continue
@@ -43,6 +77,12 @@ export async function collectRoutes({ request = fetch, token } = {}) {
     }
     if (!/\brel="next"/i.test(response.headers.get('link') || '')) break
     if (!rows.length) throw Error('Incomplete GitHub Issues page')
+  }
+  if (inbox) {
+    for await (const item of approvedRoutes(inbox, request)) {
+      previews.set(item.number, routePreview(item, item.trip))
+      routes.set(item.number, item)
+    }
   }
   const items = [...routes.values()].sort((a, b) => b.number - a.number)
   return { items, previews: items.map((item) => previews.get(item.number)) }
@@ -70,7 +110,7 @@ export async function buildRoutes({ output = target, ...options } = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const count = await buildRoutes({ token: process.env.GITHUB_TOKEN })
+  const count = await buildRoutes({ token: process.env.GITHUB_TOKEN, inbox: inboxConfig(process.env) })
   console.log('Indexed ' + count + ' public routes.')
 }
 

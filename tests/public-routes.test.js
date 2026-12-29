@@ -1,6 +1,8 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { build } from '../src/itinerary.js'
+import { encodePath } from '../src/leg-path.js'
 import { decode, publication, getRoute, listRoutes } from '../src/public-routes.js'
 
 const page = 'https://github.com/annncatto/yaoye/issues'
@@ -58,6 +60,103 @@ test('A short itinerary creates a readable GitHub form without posting anything'
   assert.match(draft.body, /第 2 天.*鸭川/)
   assert.doesNotMatch(draft.body, /赏枫/)
   assert.equal(fetch.mock.callCount(), 0)
+})
+
+async function snapshot(sample) {
+  const before = structuredClone(sample)
+  const draft = await publication(sample)
+  assert.deepEqual(sample, before)
+  // Check what actually leaves the device, before any import-time filtering.
+  const payload = /<!-- yaoye-route:v1:(\S+) -->/.exec(draft.body)[1]
+  return JSON.parse(gunzipSync(Buffer.from(payload, 'base64')))
+}
+const station = { id: 'station', name: '京都站', kind: 'station', lat: 34.98, lon: 135.76 }
+const hotel = { id: 'inn', name: '旅馆', kind: 'hotel', lat: 35.01, lon: 135.74 }
+
+test('Removed stations and hotels stay local, even when the same place has another booking', async () => {
+  const other = { ...hotel, name: '移除的住宿', id: 'other', lat: 35.0123 }
+  const sample = build(trip.city, {
+    start: trip.start,
+    end: '2028-10-08',
+    arrival: { ...station, time: '07:10', remind: 10 },
+    departure: { ...station, time: '20:45', remind: 30 },
+    hotels: [hotel, other, hotel],
+  })
+  assert.deepEqual(await snapshot(sample), sample)
+  sample.source = { number: 99, author: 'original' }
+  sample.notified = { arrival: '2028-10-05T07:10' }
+  sample.days[0] = []
+  sample.days[1] = []
+  sample.days[2] = []
+  const published = await snapshot(sample)
+  assert.equal(published.arrival, null)
+  assert.deepEqual(published.departure, sample.departure)
+  assert.deepEqual(published.hotels, [null, null, hotel])
+  assert.deepEqual(published.days, sample.days)
+  assert.doesNotMatch(JSON.stringify(published), /移除的住宿|35\.0123|07:10|notified|source|original/)
+})
+
+test('Day-use hotels, reordered bookings and current journals stay in the shared itinerary', async () => {
+  const sample = build(trip.city, {
+    start: trip.start,
+    end: trip.start,
+    arrival: station,
+    departure: station,
+    hotels: [hotel],
+  })
+  sample.days[0].reverse()
+  sample.days[0][1].note = '今天的记录'
+  sample.days[0][1].visited = true
+  assert.deepEqual(await snapshot(sample), sample)
+  sample.days[0].splice(0, 2)
+  const published = await snapshot(sample)
+  assert.deepEqual(published.arrival, station)
+  assert.equal(published.departure, null)
+  assert.deepEqual(published.hotels, [null])
+})
+
+test('Only matching street geometry and directed leg choices leave the device', async () => {
+  const roadPath = encodePath([
+    [station.lat, station.lon],
+    [hotel.lat, hotel.lon],
+  ])
+  const leg = { ...hotel, mode: 'car', from: station.id, road: true }
+  const stale = { from: 'rail35.0123,135.711', mode: 'walk', road: true, roadPath }
+  const sample = build(trip.city, {
+    start: trip.start,
+    end: trip.start,
+    arrival: station,
+    hotels: [hotel],
+  })
+  sample.arrival = { ...sample.arrival, ...stale }
+  sample.hotels[0] = { ...sample.hotels[0], ...stale }
+  const [start, stay] = sample.days[0]
+  sample.days[0] = [
+    { ...start, ...stale },
+    { ...stay, ...stale },
+  ]
+  const published = await snapshot(sample)
+  assert.deepEqual(published.days[0], [start, stay])
+  assert.deepEqual(published.arrival, station)
+  assert.deepEqual(published.hotels, [hotel])
+  const stops = async (a, b) =>
+    (await snapshot({ ...trip, days: [[a, { ...b, roadPath }], []] })).days[0]
+  assert.deepEqual(await stops(station, leg), [station, { ...leg, roadPath }])
+  const moved = { ...station, lat: 34.97 }
+  assert.deepEqual(await stops(moved, leg), [moved, leg])
+  for (const choice of [
+    { ...leg, road: false },
+    { ...leg, mode: 'metro' },
+  ])
+    assert.deepEqual(await stops(station, choice), [station, choice])
+})
+
+test('Pasted data lines allow a little horizontal whitespace but no other text', async () => {
+  const { title, body } = await publication(trip)
+  const padded = body.replace('<!--', ' \t　<!--').replaceAll('\n', '\r\n') + '\u00a0 \t\r\n'
+  assert.deepEqual((await decode({ number: 7, title, body: padded })).trip, trip)
+  for (const invalid of [body + 'x', body.replace('<!--', 'text <!--'), body.replace('v1:', 'v1: ')])
+    assert.equal(await decode({ number: 7, title, body: invalid }), null)
 })
 
 test('Untrusted place text cannot create mentions or Markdown, and round-trips intact', async () => {

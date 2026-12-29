@@ -176,14 +176,14 @@
   justify-content: space-between;
 }
 .route-actions button,
-.publish button,
+.publish button:not(.primary),
 .route-detail .again {
   font-size: 14px;
   gap: 6px;
   min-height: 38px;
   color: var(--action);
 }
-.publish button,
+.publish button:not(.primary),
 .route-detail .again {
   width: 100%;
   background: #f2f1ee;
@@ -197,6 +197,14 @@
 }
 .publish .primary {
   text-decoration: none;
+}
+.publish [role='status']:empty {
+  display: none;
+}
+.publish [aria-disabled='true'],
+.publish button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 .publish textarea,
 .route-detail input {

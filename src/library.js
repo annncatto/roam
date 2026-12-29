@@ -89,48 +89,115 @@ function tripCard(t, i, wide, item) {
       <small>${info}</small>
     </button>
     ${!author && t.source ? btn('source-' + t.source.number, 'Earth', '查看公开原件', 'trip-source') : ''}
-    ${author ? '' : btn('publish-' + i, 'Share2', '发布到 GitHub', 'trip-publish') + btn('delete-' + i, 'Trash2', '删除旅行', 'trip-delete')}
+    ${author ? '' : btn('publish-' + i, 'Share2', '分享路线', 'trip-publish') + btn('delete-' + i, 'Trash2', '删除旅行', 'trip-delete')}
   </article>`
 }
 function message(err) {
-  return err instanceof TypeError ? '连接 GitHub 失败，请稍后重试' : err.message || '加载失败，请重试'
+  return err instanceof TypeError ? '连接失败，请稍后重试' : err.message || '加载失败，请重试'
 }
-function copyButton(button, text, field) {
+function copyButton(button, text, field, copied = () => {}) {
+  field.oncopy = () => {
+    if (field.selectionStart === 0 && field.selectionEnd === text.length) copied()
+  }
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(text)
       button.textContent = '已复制'
+      copied()
     } catch {
       field.hidden = false
       field.focus()
       field.select()
-      button.textContent = '请手动复制'
+      button.textContent = '请手动复制全文'
     }
   }
 }
+function sharingSummary(trip) {
+  const places = trip.days.flat()
+  const fields = ['日期', '地点']
+  if (places.some((p) => p.kind === 'station')) fields.push('车站')
+  if (places.some((p) => p.kind === 'hotel')) fields.push('住宿')
+  if (places.some((p) => p.time)) fields.push('到发时间')
+  if (places.some((p) => p.note)) fields.push('笔记')
+  if (places.some((p) => p.visited)) fields.push('打卡')
+  if (trip.tracks?.length) fields.push('标记和定位轨迹')
+  return `<strong>${esc(trip.city.name)} · ${trip.days.length} 天 · ${places.length} 站</strong>
+    <p>公开后，所有人都可以查看和复制这份行程，包含${fields.join('、')}。后续修改只保存在本机。</p>`
+}
+function submitGuest(data, send) {
+  dialog(
+    '分享给大家',
+    `<section class="publish">
+    ${sharingSummary(data)}
+    <p>匿名投稿，审核通过后会展示在首页。</p>
+    <p role="status"></p>
+    <button class="primary" data-act="submit">提交路线 ${icon('ArrowRight', 17)}</button>
+  </section>`,
+  )
+  const button = $('[data-act=submit]', modal)
+  const status = $('[role=status]', modal)
+  button.onclick = async () => {
+    button.disabled = true
+    button.textContent = '提交中…'
+    status.textContent = ''
+    try {
+      await send(__YAOYE_INBOX__, data)
+      if (!button.isConnected || !modal.open) return
+      dialog(
+        '已收到你的路线',
+        `<section class="publish">
+        <strong>${esc(data.city.name)} · 待审核</strong>
+        <p>谢谢分享！审核通过后，大家就能在首页看到这条路线。</p>
+        <button class="primary" data-act="done">完成</button></section>`,
+      )
+      $('[data-act=done]', modal).onclick = () => modal.close()
+    } catch (err) {
+      status.textContent = err.constructor === Error ? err.message : '未能确认收件，请稍后重试'
+      button.textContent = '重新提交'
+      button.disabled = false
+    }
+  }
+}
+function submitGitHub(trip, { url, body, copy }) {
+  dialog(
+    '分享给大家',
+    `<section class="publish">
+      ${sharingSummary(trip)}
+      <p>${copy ? '先复制路线，到 GitHub 粘贴到正文，保留标题并提交。' : '登录 GitHub，保留预填的标题和正文，提交 Issue。'}关闭后仍有公开记录。</p>
+      <button data-act="copy-body">${copy ? '复制路线' : '复制正文'}</button>
+      <textarea hidden readonly aria-label="路线正文"></textarea>
+      <a class="primary" data-act="submit" target="_blank" rel="noopener noreferrer">前往 GitHub ${icon('ArrowRight', 17)}</a>
+    </section>`,
+  )
+  const link = $('[data-act=submit]', modal)
+  const field = $('textarea', modal)
+  field.value = body
+  const enable = () => {
+    link.href = url
+    link.removeAttribute('aria-disabled')
+  }
+  if (copy) link.setAttribute('aria-disabled', 'true')
+  else enable()
+  copyButton($('[data-act=copy-body]', modal), body, field, enable)
+}
 async function publish(trip) {
-  dialog('发布到 GitHub', '<p class="preparing">正在整理行程…</p>')
+  dialog('分享给大家', '<p class="preparing">正在整理行程…</p>')
   const status = $('.preparing', modal)
   try {
-    const { publication } = await import('./public-routes')
-    const { source, notified, ...data } = trip
-    const { url, body, copy } = await publication(data)
-    if (!status.isConnected || !modal.open) return
-    dialog(
-      '公开这份旅行？',
-      `<section class="publish">
-      <strong>${esc(trip.city.name)} · ${trip.days.length} 天</strong>
-      <p>所有人都能查看和复制日期、车站、住宿、笔记、标记和定位轨迹。关闭 Issue 后，GitHub 上仍有记录。</p>
-      <p>${copy ? '复制路线，粘贴到 GitHub 正文后提交。' : '在 GitHub 确认提交后发布。'}后续修改只保存在本机。</p>
-      ${copy ? '<button data-act="copy-body">复制路线</button><textarea hidden readonly aria-label="路线正文"></textarea>' : ''}
-      <a class="primary" data-act="submit" href="${esc(url)}" target="_blank" rel="noopener noreferrer">前往 GitHub ${icon('ArrowRight', 17)}</a>
-    </section>`,
-    )
-    if (copy) {
-      const field = $('textarea', modal)
-      field.value = body
-      copyButton($('[data-act=copy-body]', modal), body, field)
+    const { publication, currentTrip } = await import('./public-routes')
+    if (trip.days.some((day) => day.length > 300)) throw Error('每天最多可分享 300 个地点')
+    const data = importTrip(currentTrip(trip), true)
+    if (!data) throw Error('请检查行程的日期和地点')
+    if (__YAOYE_INBOX__) {
+      if (!data.days.some((day) => day.length)) throw Error('请先在行程中添加地点')
+      const { submitRoute } = await import('./inbox')
+      data.id = 'guest'
+      data.day = 0
+      if (status.isConnected && modal.open) submitGuest(data, submitRoute)
+      return
     }
+    const draft = await publication(data)
+    if (status.isConnected && modal.open) submitGitHub(data, draft)
   } catch (err) {
     status.textContent = message(err)
   }
@@ -144,7 +211,7 @@ function detail(item, open, back) {
     '公开路线',
     `<section class="route-detail">
     ${thumbnail(trip, true)}
-    <h3>${esc(trip.city.name)} <a href="${esc(url)}" rel="noopener noreferrer" target="_blank">@${esc(author)}</a></h3>
+    <h3>${esc(trip.city.name)} ${url ? `<a href="${esc(url)}" rel="noopener noreferrer" target="_blank">@${esc(author)}</a>` : '<small>匿名投稿</small>'}</h3>
     <small>${esc(trip.start)} · ${trip.days.length} 天${trip.tracks?.length ? ' · 含自驾记录' : ''}</small>
     <div class="route-stages">${trip.days.map((stops, i) => (stops.length ? `<p><b>D${i + 1}</b> ${esc(stops.map((p) => p.name).join(' → '))}</p>` : '')).join('')}</div>
     <div class="route-actions"><button data-act="local">${icon('ArrowLeft', 16)} 我的旅行</button><button data-act="copy-link">${icon('Share2', 15)} 复制链接</button></div>

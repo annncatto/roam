@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
+import { collectRoutes } from '../scripts/build-routes.mjs'
 import { publication } from '../src/public-routes.js'
 
 const url = new URL(process.env.URL || 'http://127.0.0.1:4191/')
@@ -123,13 +124,66 @@ async function device(mobile) {
     }
   }
 
-  async function preview(trip, paste = false) {
+  async function preview(trip, paste = false, fallback = false) {
     await seed(trip)
+    await page.evaluate((fallback) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            if (fallback) throw new Error()
+            window.copiedRoute = text
+          },
+        },
+      })
+    }, fallback)
     await page.click('.trips')
     await action('publish-0').click()
-    const link = modal.locator('a[data-act=submit]')
+    const link = modal.locator('[data-act=submit]')
     await link.waitFor()
-    // Inspect the href only. Use the browser's actual preview as the first static entry.
+    if ((await link.evaluate((element) => element.tagName)) === 'BUTTON') {
+      // Intercept the guest flow, including cases where the preview is configured for production.
+      const endpoint = /^https:\/\/[a-z0-9-]+\.supabase\.co\/rest\/v1\/rpc\/submit_yaoye_route$/
+      let attempts = 0
+      await page.route(endpoint, async (route) => {
+        const request = route.request()
+        assert.equal(request.method(), 'POST')
+        const { route: draft } = request.postDataJSON()
+        assert.equal(draft.id, 'guest')
+        assert.equal(draft.source, undefined)
+        assert.deepEqual(draft.days, trip.days)
+        attempts++
+        if (attempts === 1) return route.fulfill({ status: 429, json: {} })
+        return route.fulfill({ json: true })
+      })
+      try {
+        await link.click()
+        await modal.getByText('投稿较多，请稍后再试').waitFor()
+        await link.click()
+        await action('done').waitFor()
+        assert.equal(attempts, 2)
+        assert.deepEqual(await saved(), [trip])
+        await action('done').click()
+      } finally {
+        await page.unroute(endpoint)
+      }
+      return
+    }
+    if (paste) assert.equal(await link.getAttribute('href'), null)
+    await action('copy-body').click()
+    const field = modal.locator('textarea')
+    if (fallback) {
+      await field.waitFor()
+      assert.equal(
+        await field.evaluate((t) => t.selectionEnd - t.selectionStart),
+        (await field.inputValue()).length,
+      )
+      if (paste) assert.equal(await link.getAttribute('href'), null)
+      await field.dispatchEvent('copy')
+    } else {
+      await modal.getByText('已复制').waitFor()
+      assert.equal(await page.evaluate(() => window.copiedRoute), await field.inputValue())
+    }
     const form = new URL(await link.getAttribute('href'))
     assert.equal(form.origin + form.pathname, github + '/new')
     assert.equal(form.searchParams.get('title'), items[0].title)
@@ -142,6 +196,16 @@ async function device(mobile) {
       assert.ok(form.href.length <= 2000)
       items[0].body = body
     }
+    const posted = {
+      state: 'open',
+      number: 3,
+      user: { login: 'guest' },
+      title: form.searchParams.get('title'),
+      body,
+    }
+    const snapshot = await collectRoutes({ request: async () => Response.json([posted]) })
+    assert.equal(snapshot.items.length, 1)
+    assert.equal(snapshot.previews[0].stops, trip.days.flat().length)
     const payload = body?.match(/<!-- yaoye-route:v1:(\S+) -->/)?.[1]
     assert.ok(payload)
     const published = JSON.parse(gunzipSync(Buffer.from(payload, 'base64')).toString())
@@ -222,6 +286,7 @@ try {
   const large = structuredClone(original)
   large.days[0][0].note = Array.from({ length: 450 }, (_, i) => Math.sin(i).toFixed(5)).join(' ')
   await desktop.preview(large, true)
+  await desktop.preview(large, true, true)
   await desktop.preview(original)
   await desktop.detail(items[0])
   assert.ok(desktop.requests.includes(index.pathname))
@@ -264,6 +329,8 @@ try {
   assert.notEqual(duplicate.id, other.id)
   await phone.detail(items[1])
   assert.deepEqual(await desktop.saved(), desktopTrips)
+  await phone.preview(original, false, true)
+  await phone.preview(large, true)
   assert.deepEqual(errors, [])
   console.log(
     'Static routes passed: local-first, publication, two authors, isolated copies and mobile deep link',

@@ -1,6 +1,10 @@
+import { decodePath } from './leg-path.js'
+
 export const repo = 'annncatto/yaoye'
 const issues = 'https://github.com/' + repo + '/issues'
 const prefix = '【Yaoye 路线】'
+const dataLine =
+  /^[ \t\u00a0\u3000]{0,8}<!-- yaoye-route:v1:([A-Za-z0-9+/]+={0,2}) -->[ \t\u00a0\u3000]{0,8}$/m
 const maxBody = 60000
 const maxJSON = 1024 * 1024
 const tooLarge = '路线太长，无法发布到 GitHub，请导出旅行备份'
@@ -61,23 +65,47 @@ function summary(trip, city) {
   return [parts.filter(Boolean).join(' · '), ...rows].join('\n\n')
 }
 
-// GPS samples use integer milliseconds and six-decimal coordinates. Store small
-// integer offsets within each continuous segment. Leave higher precision imports
-// untouched so a round trip never changes them.
-function compact(trip) {
-  // A route may have been rearranged since the user picked its street path.
-  // Never include the coordinates of an old origin in a published trip.
-  trip = {
-    ...trip,
-    days: trip.days.map((day) =>
-      day.map((stop, i) => {
-        if (!stop.roadPath || (stop.road && stop.from === day[i - 1]?.id)) return stop
-        const { roadPath, ...current } = stop
-        return current
-      }),
-    ),
-  }
+// Leg choices belong to adjacent stops. Even an old origin ID can contain
+// a station name or coordinates, independently of the encoded street path.
+function currentStop(stop, i, day) {
+  const { from, mode, road, roadPath, ...place } = stop
+  const previous = day[i - 1]
+  if (!previous || from == null || from !== previous.id || !['walk', 'car', 'metro'].includes(mode))
+    return place
+  if (road && mode !== 'metro' && roadPath && decodePath(roadPath, previous, stop)) return stop
+  return { ...place, from, mode, road }
+}
 
+// Removing a stop from the daily plan leaves its original booking in setup.
+// Publish only active bookings, without a second copy of any journal or leg.
+function booking(place, day, anchor) {
+  if (!place) return place
+  const { id, name, lat, lon, kind, detail, time, remind } = place
+  if (!day.some((p) => p.anchor === anchor && p.id === id && p.lat === lat && p.lon === lon)) return null
+  return { id, name, lat, lon, kind, detail, time, remind }
+}
+
+export function currentTrip({ source, notified, ...trip }) {
+  const { days } = trip
+  const last = days.length - 1
+  trip.arrival = booking(trip.arrival, days[0], 'start')
+  trip.departure = booking(trip.departure, days[last], 'end')
+  // A night spans two days. Preserve the night index if both anchors are gone.
+  trip.hotels = trip.hotels
+    ?.slice(0, last || 1)
+    .map((hotel, i) =>
+      last
+        ? booking(hotel, days[i], 'end') || booking(hotel, days[i + 1], 'start')
+        : booking(hotel, days[0], 'hotel'),
+    )
+  trip.days = days.map((day) => day.map(currentStop))
+
+  return trip
+}
+
+function compact(trip) {
+  // GPS samples use integer milliseconds and six-decimal coordinates. Store small
+  // offsets within each segment and leave higher precision imports untouched.
   if (!trip.tracks?.length) return trip
   const tracks = trip.tracks.map((track) => {
     const paths = []
@@ -135,7 +163,7 @@ function expand(trip) {
 
 export async function publication(trip) {
   if (typeof CompressionStream === 'undefined') throw new Error('浏览器不支持压缩，请导出旅行备份')
-  const json = new Blob([JSON.stringify(compact(trip))])
+  const json = new Blob([JSON.stringify(compact(currentTrip(trip)))])
   if (json.size > maxJSON) throw new Error(tooLarge)
   const compressed = await bytes(
     json.stream().pipeThrough(new CompressionStream('gzip')),
@@ -170,7 +198,7 @@ export async function decode(issue) {
     return null
   const body = issue.body.replaceAll('\r\n', '\n')
   if (body.length > maxBody) return null
-  const payload = /^<!-- yaoye-route:v1:([A-Za-z0-9+/]+={0,2}) -->$/m.exec(body)?.[1]
+  const payload = dataLine.exec(body)?.[1]
   if (!payload) return null
   try {
     const data = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
@@ -200,7 +228,13 @@ async function index(signal) {
   if (!Array.isArray(data?.items)) throw new Error('无法读取路线列表')
   return data.items
 }
-const readItem = (row) => decode({ ...row, user: { login: row?.author } })
+export const guestOffset = 1000000000000
+export const guestName = '旅行者'
+function readItem(row) {
+  if (Number.isSafeInteger(row?.number) && row.number > guestOffset && row.trip)
+    return { trip: row.trip, number: row.number, author: guestName, url: null }
+  return decode({ ...row, user: { login: row?.author } })
+}
 export async function listRoutes(signal) {
   const items = []
   for (const row of await index(signal)) {
