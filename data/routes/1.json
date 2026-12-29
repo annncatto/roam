@@ -140,72 +140,20 @@
             "detail": "黄岛区星海滩路101号"
           },
           {
-            "name": "小鱼山",
-            "lat": 36.058667,
-            "lon": 120.331275,
-            "id": "yushan",
+            "name": "总督府（沂水路11号）",
+            "lat": 36.06462,
+            "lon": 120.31943,
+            "id": "office",
             "kind": "spot",
-            "detail": "海岸公园"
+            "detail": "沂水路11号"
           },
           {
-            "name": "青岛水族馆·海洋生物馆",
-            "lat": 36.056602,
-            "lon": 120.330983,
-            "id": "aquarium_bio",
+            "name": "德国监狱旧址博物馆",
+            "lat": 36.061278,
+            "lon": 120.323667,
+            "id": "prison",
             "kind": "spot",
-            "detail": "莱阳路2号游览区"
-          },
-          {
-            "name": "海军博物馆",
-            "lat": 36.05481,
-            "lon": 120.323929,
-            "id": "navy",
-            "kind": "spot",
-            "detail": "莱阳路8号"
-          },
-          {
-            "name": "小青岛",
-            "lat": 36.052805,
-            "lon": 120.318738,
-            "id": "smallqing",
-            "kind": "spot",
-            "detail": "海岸公园"
-          },
-          {
-            "name": "青岛栈桥火车站中山路漫心酒店",
-            "lat": 36.07163,
-            "lon": 120.315953,
-            "id": "manxin",
-            "kind": "hotel",
-            "detail": "市北区胶州路158号",
-            "anchor": "end"
-          },
-          {
-            "name": "青岛曲艺社",
-            "lat": 36.067236,
-            "lon": 120.314353,
-            "id": "quyi",
-            "kind": "spot",
-            "detail": "市南区中山路67号悦喜客来购物广场4楼"
-          }
-        ],
-        [
-          {
-            "name": "青岛栈桥火车站中山路漫心酒店",
-            "lat": 36.07163,
-            "lon": 120.315953,
-            "id": "manxin",
-            "kind": "hotel",
-            "detail": "市北区胶州路158号",
-            "anchor": "start"
-          },
-          {
-            "name": "青岛文化市场",
-            "lat": 36.080691,
-            "lon": 120.338349,
-            "id": "market",
-            "kind": "spot",
-            "detail": "辽宁路80号（原天幕城）"
+            "detail": "常州路23号"
           },
           {
             "name": "迎宾馆／德国总督楼",
@@ -224,20 +172,12 @@
             "detail": "海岸公园"
           },
           {
-            "name": "德国监狱旧址博物馆",
-            "lat": 36.061278,
-            "lon": 120.323667,
-            "id": "prison",
+            "name": "青岛曲艺社",
+            "lat": 36.067236,
+            "lon": 120.314353,
+            "id": "quyi",
             "kind": "spot",
-            "detail": "常州路23号"
-          },
-          {
-            "name": "总督府（沂水路11号）",
-            "lat": 36.06462,
-            "lon": 120.31943,
-            "id": "office",
-            "kind": "spot",
-            "detail": "沂水路11号"
+            "detail": "市南区中山路67号悦喜客来购物广场4楼"
           },
           {
             "name": "小港码头",
@@ -246,6 +186,94 @@
             "id": "xiaogang",
             "kind": "spot",
             "detail": "莘县路小港码头片区"
+          },
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "end"
+          }
+        ],
+        [
+          {
+            "name": "青岛栈桥火车站中山路漫心酒店",
+            "lat": 36.07163,
+            "lon": 120.315953,
+            "id": "manxin",
+            "kind": "hotel",
+            "detail": "市北区胶州路158号",
+            "anchor": "start"
+          },
+          {
+            "name": "海军博物馆",
+            "lat": 36.05481,
+            "lon": 120.323929,
+            "id": "navy",
+            "kind": "spot",
+            "detail": "莱阳路8号"
+          },
+          {
+            "name": "第一海水浴场",
+            "lat": 36.056605,
+            "lon": 120.337248,
+            "id": "beach_one",
+            "kind": "spot",
+            "detail": "汇泉湾",
+            "mode": "walk",
+            "from": "navy",
+            "road": true,
+            "roadPath": "sprwcAqt~ndFjZsDeDse@cM}k@gBaT}AaHeGcL~DkJfBaM`@cNyBkOqI{YqIo]kWgl@qf@_{@cdAauBaFuJwHcO}g@mqAuDmKuAkGk@uFoB}m@XcMlAwNnBaJpi@snBvEwNbGwNhImO`IwLxImLjMaM|qAmeAdA_A|DuClNkIfKkDrTaEjM_GtTwMnNmMlAjEqRlPmXvO_b@jJcGtCwUbQuq@hq@}WlTqLvLkJvMtAjB|@jCI~Ce@|A~OnI"
+          },
+          {
+            "name": "八大关",
+            "lat": 36.053793,
+            "lon": 120.34565,
+            "id": "badaguan",
+            "kind": "spot",
+            "detail": "八大关街区",
+            "mode": "walk",
+            "from": "beach_one",
+            "road": true,
+            "roadPath": "y`vwcA_uxodF_PoId@}AH_D}@kCuAkBjJwMpLwL|WmTtq@iq@vUcQbGuC~a@kJlXwOpRmPmAkE|GkIvEwMhFyRlAyVPkEuD}k@{IudAOcNNy]j@opAEuFwV\\"
+          },
+          {
+            "name": "第三海水浴场",
+            "lat": 36.05031,
+            "lon": 120.360653,
+            "id": "beach_three",
+            "kind": "spot",
+            "detail": "太平角东侧",
+            "mode": "walk",
+            "from": "badaguan",
+            "road": true,
+            "roadPath": "aqpwcAcbipdFvV]AuAh@sk@lA}gDlAawB`p@uDhIiAbJ^|DkEjFaIhCyQhIix@r@cRsFqf@wEaIqOo^wrAq~Cjp@a~@fYe^zv@afA~e@su@oBmG|GsAfLjFnJr@v@aR"
+          },
+          {
+            "name": "奥帆中心／情人坝",
+            "lat": 36.055703,
+            "lon": 120.39114,
+            "id": "olympic",
+            "kind": "spot",
+            "detail": "澳门路121号",
+            "mode": "car",
+            "from": "beach_three",
+            "road": true,
+            "roadPath": "kwiwcAykfqdFg@pVu]mAqvAmH_IjDazBkyBobCaqFim@ouAyYso@eaAkzB}^_~@}Pgg@uh@{xA}P{g@gvAobEkWsw@sFmR}DcQmDcSuAwNs@wNqIs}C{FggBmAqd@eAaQ}DukBfl@kM~Au@b^qf@lg@uw@lk@u}@p`AeyAh}AwdCfe@_v@~Ue]dNmRr]e`@hFkKjCwKxvBvgCiv@xkA}h@px@uDiE"
+          },
+          {
+            "name": "小麦岛公园",
+            "lat": 36.0542053,
+            "lon": 120.4259284,
+            "id": "osmW907914540",
+            "kind": "spot",
+            "detail": "金家岭街道",
+            "mode": "walk",
+            "from": "olympic",
+            "road": true,
+            "roadPath": "mhtwcAg}asdFtDhE|h@qx@hv@ykAyvBwgC{wBsjBvh@wgArMq^vHo_@rCcSlAmO`@kL`@uDb@kEFcOGmOYaHyE{e@sCcUyFo^kJsq@mAkG_BkHaCmHwKcTic@gl@uTyWua@gj@aFkJyIyUmDwPeAmJk@aJGaJ|@}bDbAmTPaCtAaLxBaNhSweArc@iqB`CcN|AkM~AoZ?e]{@cUkC{d@cGuy@mAcNyLisBwEgo@_BcNuDaOcMq_@_IwNqf@iq@asA{cB~GkIpYe[~RyUzCkC`F_DtDkBtGuBtGiAjGk@hITpFh@tG`B`ItDrWbQrFjEtAtCtD^lGk@|GuBxIkElQuHhcAq_@rMkEnES~K?la@uAhFkB`CiBpOmJzm@e]xESzAF?J"
           },
           {
             "name": "青岛栈桥火车站中山路漫心酒店",
