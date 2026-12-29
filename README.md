@@ -1,37 +1,17 @@
 # Yaoye 旅行地图
 
-欢迎上传你走过的路线。可以是四天的旅行，也可以只是一个下午，像这样从栈桥沿着海边走到八大关。
+欢迎上传你的旅行路线。　[打开地图 ↗](https://annncatto.github.io/yaoye/)
 
-[打开 Yaoye](https://annncatto.github.io/yaoye/)　·　[看看青岛的 4 天 27 站](https://annncatto.github.io/yaoye/?route=1)
+[![上海步行路线，田子坊、新天地、豫园、南京路步行街、上海博物馆](docs/shanghai.webp)](https://annncatto.github.io/yaoye/)
 
-[![青岛海边一日游，从栈桥出发，沿途经过小青岛、鲁迅公园、小鱼山和第一海水浴场，最后到八大关](docs/coast.webp)](https://annncatto.github.io/yaoye/)
-
-## 安排一天的行程
-
-1. **选日期**　搜一座城市。只玩一天，就在日历上点两次同一天。车站和住宿可以稍后再填。
-2. **挑地点**　点「添加地点」，按想去的顺序连选几处，一起加入。拖动地点右侧的手柄就能换顺序。
-3. **看路线**　点两站间的里程，选步行、驾车或地铁，看看大约要走多久。回到日程，点序号打卡，点地名写笔记。
+1. 选好城市和日期，点「添加地点」一次加入多站。
+2. 点两站间的里程，比较步行、驾车和地铁的用时。
+3. 打开「我的旅行」，点卡片下方的分享图标，按提示提交到 GitHub。
 
 <p>
-  <img src="docs/dates.webp" width="32%" alt="在日历上选择 5 月 16 日">
-  <img src="docs/select.webp" width="32%" alt="一次选好沿海六站，蓝色数字表示加入顺序">
-  <img src="docs/walk.webp" width="32%" alt="从栈桥步行到小青岛，预计 2.7 公里、35 分钟">
+  <img src="docs/select.webp" width="32%" alt="在上海地图上选好五站">
+  <img src="docs/walk.webp" width="32%" alt="田子坊到新天地的步行路线">
+  <img src="docs/archive.webp" width="32%" alt="我的旅行中的上海行程和分享入口">
 </p>
 
-## 保存和分享
-
-加好第一站，行程就会自动保存在当前浏览器里。下次打开「我的旅行」接着改，换设备时可以导出、导入备份。
-
-想分享给大家，点旅行卡下方的分享图标，确认日期、住宿和笔记都适合公开。
-
-- 看到「复制路线」，先复制，登录 GitHub 后粘贴到正文，保留标题并提交 Issue。
-- 如果正文已经填好，保留标题和正文，直接提交 Issue。
-
-<p>
-  <img src="docs/archive.webp" width="48%" alt="我的旅行，左边是本机行程，右边是公开路线，卡片下方有分享图标">
-  <img src="docs/share.webp" width="48%" alt="确认公开内容，复制路线后前往 GitHub">
-</p>
-
-喜欢别人分享的路线？点「存为副本并打开」，就能按自己的节奏改行程。
-
-[更多用法](docs/guide.md)　·　[地图与数据来源](docs/credits.md)
+行程自动保存在当前浏览器。　[使用指南](docs/guide.md) · [数据来源](docs/credits.md)
